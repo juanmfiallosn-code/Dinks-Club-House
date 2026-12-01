@@ -4,7 +4,7 @@
 export const SUPABASE_CONFIG = {
   // Reemplaza estos valores con los de tu proyecto en Supabase (Settings -> API)
   url: "https://hivhuspjoewtlroandyp.supabase.co",
-  anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpdmh1c3Bqb2V3dGxyb2FuZHlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMzMzNjUsImV4cCI6MjExMTcwOTM2NX0.yKJPF5BamPbkCbDuUbufjfcOop6kQ8K0lfSTGkehzao"
+  anonKey: "sb_publishable_BNJ2ike47bqc5cCeKXgHmw_XZNz2hGj"
 };
 
 export const BUSINESS_CONFIG = {
