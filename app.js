@@ -5,11 +5,8 @@ import { SUPABASE_CONFIG, BUSINESS_CONFIG } from "./config.js";
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
 // ======================================================
-const isSupabaseConfigured =
-  SUPABASE_CONFIG.url &&
-  SUPABASE_CONFIG.anonKey &&
-  !SUPABASE_CONFIG.url.includes("https://hivhuspjoewtlroandyp.supabase.co") &&
-  !SUPABASE_CONFIG.anonKey.includes("sb_publishable_BNJ2ike47bqc5cCeKXgHmw_XZNz2hGj");
+
+const isSupabaseConfigured = Boolean(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
 
 const supabase = isSupabaseConfigured
   ? createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
