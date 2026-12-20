@@ -1199,6 +1199,7 @@ async function loadProfile() {
   document.getElementById("profile-phone-input").value = perfil?.telefono || "";
 
   renderLoyalty(perfil?.pelotas || 0);
+  shownPelotas = perfil?.pelotas || 0;
   if (perfil?.qr_token) renderQr(perfil.qr_token);
   loadMyBookings();
 }
@@ -1294,6 +1295,31 @@ async function loadMyBookings() {
     })
     .join("");
 }
+
+// Saldo de pelotas en vivo: si el admin suma o canjea en el club, el perfil
+// abierto se actualiza solo, sin recargar la página.
+let shownPelotas = null;
+
+function profileIsOpen() {
+  const panel = document.getElementById("panel-profile");
+  return accountDialog().open && !panel.classList.contains("hidden");
+}
+
+async function refreshPelotas() {
+  if (!supabase || !currentSession || document.hidden || !profileIsOpen()) return;
+  const { data } = await supabase
+    .from("perfiles")
+    .select("pelotas")
+    .eq("id", currentSession.user.id)
+    .maybeSingle();
+  if (!data || data.pelotas === shownPelotas) return;
+  shownPelotas = data.pelotas;
+  renderLoyalty(data.pelotas);
+  loadMyBookings();
+}
+
+setInterval(refreshPelotas, 8000);
+document.addEventListener("visibilitychange", refreshPelotas);
 
 function refreshProfileIfOpen() {
   const panel = document.getElementById("panel-profile");
@@ -1442,7 +1468,7 @@ async function syncAdminSession() {
   await loadAdminBookings();
 }
 
-async function loadAdminBookings() {
+async function loadAdminBookings({ silencioso = false } = {}) {
   if (!supabase) return;
 
   const filterDate = document.getElementById("admin-filter-date").value || getTodayISO();
@@ -1450,7 +1476,9 @@ async function loadAdminBookings() {
   const statusEl = document.getElementById("admin-list-status");
 
   hideMessage(statusEl);
-  listEl.innerHTML = `<p class="muted">Cargando reservas...</p>`;
+  if (!silencioso) {
+    listEl.innerHTML = `<p class="muted">Cargando reservas...</p>`;
+  }
 
   const { data, error } = await supabase
     .from("reservas")
@@ -1835,7 +1863,25 @@ function setupScanner() {
     }
     renderClient(data);
     toast(okMessage, "success");
+    loadAdminBookings({ silencioso: true });
   });
+
+  // Refresco automático del panel: pagos web, retenciones y asistencias
+  // aparecen sin recargar la página.
+  setInterval(() => {
+    if (adminDashboardVisible()) loadAdminBookings({ silencioso: true });
+  }, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (adminDashboardVisible()) loadAdminBookings({ silencioso: true });
+  });
+}
+
+function adminDashboardVisible() {
+  return (
+    !document.hidden &&
+    isAdminRoute() &&
+    !document.getElementById("admin-dashboard").classList.contains("hidden")
+  );
 }
 
 async function startScanner() {
