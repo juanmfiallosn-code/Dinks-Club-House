@@ -20,6 +20,15 @@ export const FICOHSA_CONFIG = {
   urlPago: "https://REEMPLAZAR-LINK-DE-PAGO-FICOHSA?referencia={referencia}&monto={monto}"
 };
 
+// Dirección secreta del panel de administrador: https://TU-SITIO/#gestion-nzo96ixucwib
+// No hay ningún enlace visible hacia ella. Cámbiala por otra palabra difícil
+// de adivinar si se filtra. La protección real sigue siendo el login y el rol
+// `admins` verificado en Supabase: esta dirección solo evita que los visitantes
+// encuentren el panel por casualidad.
+export const ADMIN_CONFIG = {
+  ruta: "gestion-nzo96ixucwib"
+};
+
 // Inicio de sesión social. Pon en `false` un proveedor que no esté activado en
 // Supabase → Authentication → Providers para ocultar su botón.
 export const AUTH_CONFIG = {

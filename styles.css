@@ -392,10 +392,6 @@ a {
   background-color: var(--surface);
 }
 
-.nav-admin-link {
-  border: 1px solid var(--border);
-  text-align: center;
-}
 
 /* PORTADA */
 .hero {
@@ -1046,9 +1042,6 @@ select:focus {
   margin: 0;
 }
 
-.footer-admin-link {
-  text-decoration: underline;
-}
 
 /* ======================================================
    MODALES (fade + scale)

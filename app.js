@@ -4,7 +4,8 @@ import {
   SUPABASE_CONFIG,
   BUSINESS_CONFIG,
   FICOHSA_CONFIG,
-  AUTH_CONFIG
+  AUTH_CONFIG,
+  ADMIN_CONFIG
 } from "./config.js";
 
 // ======================================================
@@ -331,7 +332,7 @@ function hydrateBusinessInfo() {
 }
 
 // ======================================================
-// NAVEGACIÓN MÓVIL Y RUTAS HASH (#admin)
+// NAVEGACIÓN MÓVIL Y RUTAS HASH (panel admin en ruta secreta)
 // ======================================================
 function setupNavigation() {
   const menuToggle = document.getElementById("menu-toggle");
@@ -354,7 +355,8 @@ function setupNavigation() {
 }
 
 function isAdminRoute() {
-  return window.location.hash === "#admin";
+  const ruta = String(ADMIN_CONFIG.ruta || "").trim();
+  return ruta.length >= 8 && window.location.hash === `#${ruta}`;
 }
 
 function handleRoute() {

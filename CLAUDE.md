@@ -9,12 +9,12 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 **Vista pública** (por defecto):
 - Portada (hero), sección "El Club" con estadísticas (4 canchas de pádel, 2 de pickleball, L 1,200/hora, horario 9:00–22:00), ubicación con mapa de Google embebido.
 - **Consulta de disponibilidad**: el visitante elige fecha y deporte (Todas / Pádel / Pickleball) y ve una cuadrícula de turnos de 1 hora por cancha con estados `disponible`, `retenido`, `ocupado`, `mio` (apartado por el usuario) y `pasado`. Se refresca cada 20 s y los botones cambian de estado en su sitio, con animación.
-- **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **3 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón "Pagar con Ficohsa", que abre `FICOHSA_CONFIG.urlPago` con `{referencia}` = `reservas.codigo`. La Edge Function `ficohsa-webhook` confirma el pago con la RPC `confirmar_pago`. Sin link real de Ficohsa, el botón aparece deshabilitado y se ofrece WhatsApp.
+- **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **5 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón "Pagar con Ficohsa", que abre `FICOHSA_CONFIG.urlPago` con `{referencia}` = `reservas.codigo`. La Edge Function `ficohsa-webhook` confirma el pago con la RPC `confirmar_pago`. Sin link real de Ficohsa, el botón aparece deshabilitado y se ofrece WhatsApp.
 - **Cuenta de usuario** (modal "Ingresar / Mi cuenta"): registro con verificación por correo, login con email, Google y Apple, recuperación de contraseña, perfil con pelotas, QR personal, próximas reservas y edición de nombre y teléfono. "Eliminar mi cuenta" llama a la Edge Function `eliminar-cuenta`.
 - **Lealtad**: 1 pelota por reserva pagada (o por asistencia/manual desde admin); 10 pelotas = 1 cancha gratis, que canjea el admin.
 - Galería de fotos, contacto (WhatsApp, Instagram), botón flotante de WhatsApp y pie de página.
 
-**Panel de administrador** (ruta hash `#admin`):
+**Panel de administrador** (ruta hash secreta `#gestion-nzo96ixucwib`, definida en `ADMIN_CONFIG.ruta` de `config.js`; no hay enlaces visibles. `#admin` muestra el sitio público. La ruta solo oculta el panel: la protección real es el login más el rol `admins`):
 - Login con correo/contraseña vía Supabase Auth. El rol se verifica en el servidor con la RPC `es_admin()` (tabla `admins`). Una cuenta sin rol ve "Sin permisos de administrador", y RLS rechaza cualquier acción suya.
 - **Escáner QR** (`html5-qrcode`, cámara; requiere HTTPS) o código manual: muestra cliente, pelotas y reservas de hoy, y permite marcar asistencia (suma la pelota de esa reserva una sola vez), sumar una pelota manual y canjear la cancha gratis (resta 10 pelotas de forma atómica).
 - CRUD de registros en la tabla `reservas`: crear, editar y eliminar **reservas de clientes** o **bloqueos** (mantenimiento/torneo), con cancha, fecha, hora inicio/fin (intervalos de 30 min), nombre y teléfono opcionales.
@@ -39,13 +39,13 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Idioma de UI y código | Español (variables, comentarios, columnas de BD) |
 
 **Arquitectura**:
-- `config.js` exporta `SUPABASE_CONFIG` (url + clave publicable/anon), `FICOHSA_CONFIG` (link de pago, placeholder), `AUTH_CONFIG` (mostrar/ocultar Google y Apple) y `BUSINESS_CONFIG` (nombre, textos, canchas, horario + `zonaHoraria`, precio, `lealtad`, dirección, contacto, imágenes). Es la fuente de datos de negocio del frontend. Los valores que el servidor necesita (precio, minutos de retención, horario, meta de pelotas, zona horaria) viven en la tabla `ajustes`, y deben coincidir.
+- `config.js` exporta `SUPABASE_CONFIG` (url + clave publicable/anon), `FICOHSA_CONFIG` (link de pago, placeholder), `AUTH_CONFIG` (mostrar/ocultar Google y Apple), `ADMIN_CONFIG` (ruta secreta del panel) y `BUSINESS_CONFIG` (nombre, textos, canchas, horario + `zonaHoraria`, precio, `lealtad`, dirección, contacto, imágenes). Es la fuente de datos de negocio del frontend. Los valores que el servidor necesita (precio, minutos de retención, horario, meta de pelotas, zona horaria) viven en la tabla `ajustes`, y deben coincidir.
 - `app.js` es el único módulo de lógica. Flujo de arranque en `init()`:
   1. `hydrateBusinessInfo()` — vuelca `BUSINESS_CONFIG` en el DOM (atributos `data-bind="..."` e IDs específicos).
   2. `fetchCourts()` — carga canchas activas de Supabase (o fallback local) en `courtsCache`.
   3. `setupAvailabilitySection()` — fecha, filtros y cuadrícula pública.
   4. `setupAdminPanel()` — login/logout y formulario CRUD.
-  5. `setupNavigation()` — menú móvil y enrutado por hash (`#admin` muestra el panel; cualquier otro hash, la vista pública).
+  5. `setupNavigation()` — menú móvil y enrutado por hash (`#` + `ADMIN_CONFIG.ruta` muestra el panel; cualquier otro hash, la vista pública).
 - `init()` también registra `onAuthStateChange` (envuelto en `setTimeout` para no llamar a Supabase dentro del callback) y ejecuta `restoreHold()`, que retoma una retención guardada en `sessionStorage` al recargar o al volver de la pasarela.
 - Estado global en variables de módulo: `courtsCache`, `selectedSport`, `currentAdminBookings`, `currentSession`, `pendingSlot`, `holdState`, `currentClient`.
 - HTML se renderiza con template strings + `innerHTML`; los datos de clientes pasan por `escapeHtml()`.
@@ -56,7 +56,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 **Modelo de datos en Supabase**: versionado en `supabase/migrations/20261220000000_reservas_pagos_lealtad.sql` (idempotente; probado en PostgreSQL 16 con stubs de Supabase). Resumen:
 - `canchas` (`id`, `numero`, `tipo`, `activa`) — lectura pública.
 - `reservas` — columnas originales + `usuario_id`, `estado` (`retenido|confirmado|expirado|cancelado`), `reservado_hasta`, `codigo` (UUID único: referencia de pago), `origen` (`admin|web`), `monto`, `pagado_en`, `asistencia_en`, `creado_en`, `actualizado_en`. La restricción `sin_traslapes` (EXCLUDE gist) aplica solo a filas `retenido|confirmado`, lo que evita condiciones de carrera. Un trigger marca como `expirado` las retenciones vencidas antes de cada insert o update.
-- `ajustes` (fila única): zona horaria, horario, precio, `minutos_retencion` (3), `max_retenciones_por_usuario` (2), `pelotas_por_premio` (10), `dias_maximos_anticipacion` (30).
+- `ajustes` (fila única): zona horaria, horario, precio, `minutos_retencion` (5), `max_retenciones_por_usuario` (2), `pelotas_por_premio` (10), `dias_maximos_anticipacion` (30).
 - `perfiles` (1 por usuario de `auth.users`, creado por trigger): `nombre`, `telefono`, `pelotas`, `qr_token` (UUID secreto del QR).
 - `admins` (`usuario_id`): rol de administrador.
 - `movimientos_pelotas`: historial auditable; índice único que permite una sola pelota por reserva.
@@ -80,7 +80,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 
 ```
 Dinks-Club-House/
-├── index.html   # Vistas pública + #admin, modales (retención/pago y cuenta), CSP
+├── index.html   # Vistas pública + admin, modales (retención/pago y cuenta), CSP
 ├── styles.css   # Estilos, variables CSS en :root, estados de horarios, modales, animaciones
 ├── app.js       # Toda la lógica del frontend (~2000 líneas, dividida en secciones)
 ├── config.js    # Supabase, Ficohsa, proveedores OAuth y datos del negocio
@@ -113,9 +113,9 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 
 ### Terminados / funcionales
 - **Hidratación de contenido desde `config.js`**.
-- **Navegación**: menú móvil, enrutado `#admin` y botón de cuenta en el encabezado.
+- **Navegación**: menú móvil, ruta secreta del admin y botón de cuenta en el encabezado.
 - **Disponibilidad pública** con estados en vivo y refresco cada 20 s.
-- **Retención de 3 min + contador + estado del pago** (sondeo de `mi_reserva` cada 5 s). Recordatorio flotante cuando el modal está cerrado.
+- **Retención de 5 min + contador + estado del pago** (sondeo de `mi_reserva` cada 5 s). Recordatorio flotante cuando el modal está cerrado.
 - **Cuenta de usuario**: registro con verificación, login por email/Google/Apple, recuperación de contraseña, perfil, eliminar cuenta.
 - **Lealtad + QR** (perfil) y **escáner/canje** (admin).
 - **CRUD admin de reservas/bloqueos**, ahora con etiquetas de estado (retenido, pagada, asistió) y hora de fin sugerida.
@@ -152,9 +152,9 @@ Opción B — Node:
 npx serve .
 ```
 
-Abrir `http://localhost:8080` (o el puerto que indique `serve`). Panel admin: `http://localhost:8080/#admin`.
+Abrir `http://localhost:8080` (o el puerto que indique `serve`). Panel admin: `http://localhost:8080/#gestion-nzo96ixucwib`.
 
-**Configurar Supabase**: seguir `SUPABASE_SETUP.md`. Resumen: ejecutar la migración SQL, registrar el admin en `admins`, configurar Auth y desplegar las Edge Functions. En `config.js`, dejar `SUPABASE_CONFIG.url` y `anonKey` vacíos (`""`) activa el modo demostración.
+**Configurar Supabase**: seguir `SUPABASE_SETUP.md`. Resumen: crear el usuario admin en Authentication → Users, escribir su correo en la sección 12 de la migración, ejecutarla, configurar Auth y desplegar las Edge Functions. En `config.js`, dejar `SUPABASE_CONFIG.url` y `anonKey` vacíos (`""`) activa el modo demostración.
 
 **Comprobación rápida de sintaxis** (no hay tests):
 

@@ -5,23 +5,39 @@ nuevo frontend: la web nueva lee columnas que solo existen después de la migrac
 
 Proyecto: `https://hivhuspjoewtlroandyp.supabase.co`
 
+## 0. Acceso al proyecto
+
+Necesitas entrar al dashboard de Supabase (https://supabase.com/dashboard) con la
+cuenta que creó el proyecto `hivhuspjoewtlroandyp`. Si la creó otra persona, pídele
+que te invite: **Organization → Team → Invite**, con rol *Owner* o *Administrator*.
+Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
+
 ## 1. Base de datos
 
+- [ ] **Crea tu usuario administrador** (si aún no existe):
+      **Authentication → Users → Add user → Create new user**. Escribe tu correo y una
+      contraseña segura, y marca **Auto Confirm User**.
 - [ ] **SQL Editor → New query**: pega todo
-      `supabase/migrations/20261220000000_reservas_pagos_lealtad.sql` y pulsa **Run**.
-      Se puede volver a ejecutar sin perder datos.
-- [ ] **Registra tu administrador** (cambia el correo):
-      ```sql
-      insert into public.admins (usuario_id)
-      select id from auth.users where email = 'TU_CORREO_ADMIN@ejemplo.com'
-      on conflict do nothing;
-      ```
-      Sin esto, el panel `#admin` muestra "Sin permisos de administrador".
+      `supabase/migrations/20261220000000_reservas_pagos_lealtad.sql`.
+- [ ] **Antes de pulsar Run**, baja hasta la sección **12. REGISTRAR ADMINISTRADOR**
+      (al final) y cambia `TU_CORREO_ADMIN@ejemplo.com` por tu correo. Deja las
+      comillas simples.
+- [ ] Pulsa **Run**. En la pestaña de resultados verás uno de estos mensajes:
+  - `Administrador registrado: tu@correo.com`: listo.
+  - `No existe ningún usuario con el correo ...`: el correo no coincide con el del
+    paso anterior. Corrígelo y vuelve a ejecutar.
+  - `Administrador NO registrado: cambia el correo...`: olvidaste cambiar el correo.
+
+  El archivo se puede volver a ejecutar sin perder datos. Para agregar otro
+  administrador, repite con otro correo.
+- [ ] Entra al panel en `https://TU-SITIO/#gestion-nzo96ixucwib` con ese correo y contraseña.
+      La dirección está en `ADMIN_CONFIG.ruta` (`config.js`) y no hay ningún enlace
+      visible hacia ella. Sin el registro de admin verás "Sin permisos de administrador".
 - [ ] **Database → Extensions → `pg_cron`**: actívala y vuelve a ejecutar la sección 11
       del SQL. Libera retenciones vencidas cada minuto. Es opcional: la app ya ignora
       retenciones vencidas por su timestamp.
 - [ ] Comprueba la tarifa y la retención en la tabla `ajustes`. Valores por defecto:
-      L 1,200, 3 minutos, máximo 2 retenciones por usuario, 10 pelotas por premio y
+      L 1,200, 5 minutos, máximo 2 retenciones por usuario, 10 pelotas por premio y
       zona horaria `America/Tegucigalpa`.
 - [ ] El **Security Advisor** marcará `disponibilidad_publica` como "Security Definer
       View". Es intencional: la vista solo expone cancha, fecha, horas y estado, sin
@@ -130,9 +146,9 @@ supabase secrets set FICOHSA_WEBHOOK_SECRET="secreto-compartido-con-ficohsa"
 - [ ] Crear una cuenta, verificar el correo e iniciar sesión.
 - [ ] Apartar un horario y ver el contador. En otra ventana, sin sesión, el horario
       aparece "Retenido".
-- [ ] Esperar 3 minutos: el horario vuelve a "Disponible".
+- [ ] Esperar 5 minutos: el horario vuelve a "Disponible".
 - [ ] "Olvidé mi contraseña": llega el correo y permite crear una contraseña nueva.
-- [ ] Entrar a `#admin` con la cuenta admin y escanear el QR del perfil desde un
+- [ ] Entrar a `#gestion-nzo96ixucwib` con la cuenta admin y escanear el QR del perfil desde un
       teléfono. La cámara solo funciona con HTTPS.
 - [ ] Simular un pago firmado contra el webhook. La reserva pasa a "Ocupado" y el
       usuario suma 1 pelota.

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Dinks Club House — Reservas en línea, retención de 3 min, pagos Ficohsa,
+-- Dinks Club House — Reservas en línea, retención de 5 min, pagos Ficohsa,
 -- lealtad ("pelotas"), QR personal y endurecimiento de seguridad (RLS).
 --
 -- Cómo usar: copiar TODO este archivo en Supabase → SQL Editor → Run.
@@ -7,7 +7,8 @@
 --
 -- IMPORTANTE (orden):
 --   1. Ejecuta este SQL.
---   2. Registra tu usuario administrador (ver bloque "PASO MANUAL" al final).
+--   2. Antes de pulsar Run, escribe tu correo de administrador en la sección 12
+--      (al final). Ese usuario debe existir en Authentication → Users.
 --   3. Solo después activa el registro público de usuarios en Auth.
 -- =====================================================================
 
@@ -51,12 +52,14 @@ create table if not exists public.ajustes (
   hora_apertura smallint not null default 9,
   hora_cierre smallint not null default 22,
   precio_hora numeric(10, 2) not null default 1200,
-  minutos_retencion smallint not null default 3,
+  minutos_retencion smallint not null default 5,
   max_retenciones_por_usuario smallint not null default 2,
   pelotas_por_premio smallint not null default 10,
   dias_maximos_anticipacion smallint not null default 30
 );
 insert into public.ajustes (id) values (1) on conflict (id) do nothing;
+-- La retención pasó de 3 a 5 minutos; actualiza instalaciones con el valor viejo.
+update public.ajustes set minutos_retencion = 5 where id = 1 and minutos_retencion = 3;
 
 -- ---------------------------------------------------------------------
 -- 3. COLUMNAS NUEVAS EN RESERVAS
@@ -291,7 +294,7 @@ $$;
 -- 6. RPC PARA USUARIOS
 -- ---------------------------------------------------------------------
 
--- Retiene un turno de 1 hora durante ajustes.minutos_retencion (3 min).
+-- Retiene un turno de 1 hora durante ajustes.minutos_retencion (5 min).
 create or replace function public.crear_retencion(
   p_cancha_id bigint,
   p_fecha date,
@@ -855,12 +858,29 @@ exception
 end;
 $$;
 
--- =====================================================================
--- PASO MANUAL: registra tu(s) administrador(es). Cambia el correo y ejecuta:
---
---   insert into public.admins (usuario_id)
---   select id from auth.users where email = 'TU_CORREO_ADMIN@ejemplo.com'
---   on conflict do nothing;
---
--- Sin este paso, el panel #admin rechazará todas las acciones.
--- =====================================================================
+-- ---------------------------------------------------------------------
+-- 12. REGISTRAR ADMINISTRADOR
+-- Escribe aquí el correo de tu cuenta de administrador y ejecuta el archivo.
+-- Esa cuenta debe existir antes en Authentication → Users (botón "Add user").
+-- Puedes volver a ejecutar solo este bloque para agregar más administradores.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_correo text := 'TU_CORREO_ADMIN@ejemplo.com'; -- <== CAMBIA ESTE CORREO
+  v_usuario uuid;
+begin
+  if v_correo ilike 'TU_CORREO_ADMIN%' then
+    raise notice 'Administrador NO registrado: cambia el correo en la sección 12.';
+    return;
+  end if;
+
+  select id into v_usuario from auth.users where lower(email) = lower(trim(v_correo));
+  if v_usuario is null then
+    raise notice 'No existe ningún usuario con el correo %. Créalo en Authentication → Users → Add user y vuelve a ejecutar este bloque.', v_correo;
+    return;
+  end if;
+
+  insert into public.admins (usuario_id) values (v_usuario) on conflict do nothing;
+  raise notice 'Administrador registrado: %', v_correo;
+end;
+$$;

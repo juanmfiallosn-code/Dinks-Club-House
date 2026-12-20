@@ -50,7 +50,6 @@
         <a href="#disponibilidad">Disponibilidad</a>
         <a href="#galeria">Galería</a>
         <a href="#contacto">Contacto</a>
-        <a href="#admin" class="nav-admin-link">Admin</a>
       </nav>
 
       <div class="header-actions">
@@ -178,7 +177,7 @@
           <h2>Consulta de disponibilidad</h2>
           <p>
             Elige fecha y toca un horario <strong>Disponible</strong>. Lo apartamos
-            para ti por 3 minutos mientras pagas en línea.
+            para ti por 5 minutos mientras pagas en línea.
           </p>
         </div>
 
@@ -269,7 +268,7 @@
     </section>
   </main>
 
-  <!-- PANEL DE ADMINISTRADOR (#admin) -->
+  <!-- PANEL DE ADMINISTRADOR (ruta secreta: ADMIN_CONFIG.ruta en config.js) -->
   <section id="admin-view" class="section hidden" aria-label="Panel de administración">
     <div class="container admin-container">
       <!-- Login -->
@@ -474,7 +473,7 @@
         <div class="countdown" aria-live="off">
           <div class="countdown-top">
             <span class="muted">Tiempo para pagar</span>
-            <strong id="hold-timer" class="countdown-time">3:00</strong>
+            <strong id="hold-timer" class="countdown-time">5:00</strong>
           </div>
           <div class="progress"><span id="hold-progress" class="progress-fill"></span></div>
         </div>
@@ -739,7 +738,6 @@
     </div>
     <div class="container footer-bottom">
       <p>&copy; <span id="current-year"></span> <span data-bind="nombre">Dinks Club House</span>. Todos los derechos reservados.</p>
-      <a href="#admin" class="footer-admin-link">Acceso administrador</a>
     </div>
   </footer>
 
