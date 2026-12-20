@@ -49,6 +49,12 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - Vista `disponibilidad_publica`: `cancha_id`, `fecha`, `hora_inicio`, `hora_fin` (sin datos personales). La vista pública solo consulta esta vista; las tablas de `reservas` solo las consulta el panel admin.
 - Se asume RLS: lectura anónima de `canchas` y `disponibilidad_publica`; lectura/escritura de `reservas` solo para usuarios autenticados.
 
+**Conexión verificada (2026-12-20)** contra `https://hivhuspjoewtlroandyp.supabase.co` con la clave publicable:
+- `canchas` → HTTP 200, 6 canchas activas: IDs 1–4 pádel (números 1–4), IDs 5–6 pickleball (números 1–2).
+- `disponibilidad_publica` → HTTP 200 (existe; sin registros en el momento de la prueba).
+- `reservas` → HTTP 401 `permission denied for table reservas` para el rol `anon`: los datos de clientes no son públicos, como se espera.
+- Auth: solo proveedor email, `disable_signup: true` (nadie puede auto-registrarse).
+
 ## 3. Estructura de carpetas principal
 
 Repositorio plano, sin subcarpetas:
@@ -84,13 +90,13 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 No hay comentarios `TODO`/`FIXME` en el código. Los pendientes se infieren:
 
 - **Esquema de BD no versionado**: no existe ningún archivo `.sql` ni migraciones para `canchas`, `reservas`, `disponibilidad_publica`, la restricción `sin_traslapes` ni las políticas RLS. Recrear el backend hoy requiere adivinarlo desde `app.js`.
-- **Autorización admin depende 100 % de RLS**: el frontend muestra el dashboard a *cualquier* usuario autenticado en Supabase. Si el registro público de Supabase Auth está activado o las políticas RLS son laxas, cualquiera podría leer datos de clientes o modificar reservas. Verificar en Supabase.
+- **Autorización admin depende de Supabase**: el frontend muestra el dashboard a *cualquier* usuario autenticado. Hoy está mitigado (registro público desactivado, `anon` sin acceso a `reservas`), pero todo usuario creado en Auth es de facto administrador.
 - **Contenido de ejemplo**: imágenes de Unsplash (`config.js` lo marca como "temporales de ejemplo") y logo SVG genérico ("Logo SVG de ejemplo" en `index.html`).
 - **"Tiempo real" no es tiempo real**: la disponibilidad se consulta solo al cargar o al cambiar fecha/filtro; no hay suscripción Realtime de Supabase.
 - **Texto fijo en HTML**: el stat "9am - 10pm" no se hidrata desde `BUSINESS_CONFIG.horario`.
 - **`hasClientOverlap` falla en silencio**: si la consulta da error devuelve `false` (la restricción de BD sigue protegiendo).
 - **Selects de hora**: cambiar "Hora inicio" no ajusta "Hora fin"; el usuario debe corregirlo a mano.
-- **Fallback de canchas**: si Supabase falla, se generan IDs locales 1..6 que pueden no coincidir con los de la BD.
+- **Fallback de canchas**: si Supabase falla, se generan IDs locales 1..6. Hoy coinciden con la BD, pero dejarían de coincidir si se agregan o desactivan canchas.
 - **Zona horaria**: "hoy" se calcula con la hora local del navegador, no con la del club.
 - **Sin tooling**: no hay README, `package.json`, linter, formateador, tests ni CI/CD. No se ve configuración de despliegue (GitHub Pages, Netlify, etc.).
 - **Historial de git**: contiene la clave anon JWT antigua. Las claves anon/publicables son públicas por diseño, pero conviene rotarla si no se usa.
