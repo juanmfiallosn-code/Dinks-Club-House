@@ -1,0 +1,9 @@
+# Configuración de Edge Functions para `supabase functions deploy`.
+# Ambas funciones verifican la identidad dentro del código:
+#  - ficohsa-webhook: Ficohsa no envía JWT de Supabase; se valida la firma HMAC.
+#  - eliminar-cuenta: valida el JWT del usuario con auth.getUser().
+[functions.ficohsa-webhook]
+verify_jwt = false
+
+[functions.eliminar-cuenta]
+verify_jwt = false

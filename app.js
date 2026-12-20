@@ -1,26 +1,59 @@
 // app.js
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_CONFIG, BUSINESS_CONFIG } from "./config.js";
+import {
+  SUPABASE_CONFIG,
+  BUSINESS_CONFIG,
+  FICOHSA_CONFIG,
+  AUTH_CONFIG
+} from "./config.js";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
 // ======================================================
 
+// Se lee antes de crear el cliente: Supabase limpia el hash al procesar el
+// enlace de verificación / recuperación que llega por correo.
+const URL_INICIAL = new URLSearchParams(
+  window.location.hash.slice(1) || window.location.search.slice(1)
+);
+
 const isSupabaseConfigured = Boolean(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
 
 const supabase = isSupabaseConfigured
-  ? createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
+  ? createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    })
   : null;
+
+// URL a la que vuelven los correos de Supabase y el login con Google/Apple.
+const REDIRECT_URL = window.location.origin + window.location.pathname;
+
+const ACTIVE_STATES = ["retenido", "confirmado"];
+const QR_PREFIX = "DINKS:";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // ======================================================
 // UTILIDADES
 // ======================================================
+const CLUB_TZ = BUSINESS_CONFIG.horario.zonaHoraria || "America/Tegucigalpa";
+
+// Fecha y hora actuales en la zona horaria del club (no la del navegador).
+function clubNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: CLUB_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const get = (type) => parts.find((p) => p.type === type).value;
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+}
+
 function getTodayISO() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return clubNow().date;
 }
 
 function formatHour(hourNum) {
@@ -42,12 +75,23 @@ function formatDateReadable(isoDate) {
   return `${d}/${m}/${y}`;
 }
 
+function formatMoney(amount) {
+  return `${BUSINESS_CONFIG.precio.moneda} ${Number(amount).toLocaleString("es-HN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  })}`;
+}
+
 function getSportLabel(tipo) {
   return tipo === "pickleball" ? "pickleball" : "pádel";
 }
 
 function getSportTitle(tipo) {
   return tipo === "pickleball" ? "Pickleball" : "Pádel";
+}
+
+function courtLabel(court) {
+  return court ? `Cancha ${court.numero} · ${getSportTitle(court.tipo)}` : "Cancha";
 }
 
 function buildWhatsAppUrl(message) {
@@ -62,12 +106,154 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254;
+}
+
+function passwordProblem(password) {
+  if (password.length < 8) return "La contraseña debe tener al menos 8 caracteres.";
+  if (password.length > 72) return "La contraseña no puede superar 72 caracteres.";
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return "La contraseña debe combinar letras y números.";
+  }
+  return null;
+}
+
+// Carga un script local (librerías en assets/vendor) una sola vez y bajo demanda.
+const scriptCache = new Map();
+function loadScript(src) {
+  if (!scriptCache.has(src)) {
+    scriptCache.set(
+      src,
+      new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = src;
+        el.async = true;
+        el.onload = resolve;
+        el.onerror = () => {
+          scriptCache.delete(src);
+          reject(new Error(`No se pudo cargar ${src}`));
+        };
+        document.head.appendChild(el);
+      })
+    );
+  }
+  return scriptCache.get(src);
+}
+
+// Traduce los códigos de error de las RPC a mensajes para el usuario.
+const ERROR_MESSAGES = {
+  AUTH_REQUERIDA: "Inicia sesión para continuar.",
+  EMAIL_NO_VERIFICADO: "Verifica tu correo antes de reservar. Revisa tu bandeja de entrada.",
+  CANCHA_INVALIDA: "Esa cancha no está disponible.",
+  HORARIO_FUERA_DE_SERVICIO: "Ese horario está fuera del horario del club.",
+  HORARIO_PASADO: "Ese horario ya pasó. Elige otro.",
+  FECHA_MUY_LEJANA: "Todavía no se puede reservar con tanta anticipación.",
+  LIMITE_RETENCIONES: "Ya tienes horarios apartados. Págalos o libéralos antes de apartar otro.",
+  HORARIO_NO_DISPONIBLE: "Alguien acaba de apartar ese horario. Elige otro.",
+  NO_AUTORIZADO: "Tu cuenta no tiene permisos para esta acción.",
+  QR_INVALIDO: "Código QR no reconocido.",
+  SALDO_INSUFICIENTE: "El cliente no tiene pelotas suficientes para canjear.",
+  RESERVA_INVALIDA: "La reserva no es válida para esta acción.",
+  USUARIO_INVALIDO: "Usuario no encontrado."
+};
+
+function errorMessage(error, fallback = "Ocurrió un error. Intenta de nuevo.") {
+  const text = `${error?.message || ""} ${error?.code || ""}`;
+  const code = Object.keys(ERROR_MESSAGES).find((key) => text.includes(key));
+  if (code) return ERROR_MESSAGES[code];
+  if (error?.status === 429 || /rate limit/i.test(text)) {
+    return "Demasiados intentos. Espera un momento y vuelve a intentar.";
+  }
+  return fallback;
+}
+
+// ======================================================
+// AVISOS (TOASTS) Y MODALES
+// ======================================================
+function toast(message, type = "info") {
+  const region = document.getElementById("toast-region");
+  const el = document.createElement("div");
+  el.className = `toast toast-${type}`;
+  el.setAttribute("role", type === "error" ? "alert" : "status");
+  el.textContent = message;
+  region.appendChild(el);
+  setTimeout(() => {
+    el.classList.add("toast-leave");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+    if (REDUCED_MOTION.matches) el.remove();
+  }, 4500);
+}
+
+function openDialog(dialog) {
+  dialog.classList.remove("closing");
+  if (!dialog.open) dialog.showModal();
+}
+
+function closeDialog(dialog) {
+  if (!dialog.open || dialog.classList.contains("closing")) return;
+  if (REDUCED_MOTION.matches) {
+    dialog.close();
+    return;
+  }
+  dialog.classList.add("closing");
+  dialog.addEventListener(
+    "animationend",
+    () => {
+      dialog.classList.remove("closing");
+      dialog.close();
+    },
+    { once: true }
+  );
+}
+
+function setupDialogs() {
+  document.querySelectorAll("dialog.modal").forEach((dialog) => {
+    // Esc: cierre animado
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      closeDialog(dialog);
+    });
+    // Clic fuera del contenido
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) closeDialog(dialog);
+    });
+    dialog.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => closeDialog(dialog));
+    });
+  });
+}
+
+function showMessage(el, text, isSuccess = false) {
+  el.textContent = text;
+  el.classList.remove("hidden", "success");
+  if (isSuccess) el.classList.add("success");
+}
+
+function hideMessage(el) {
+  el.textContent = "";
+  el.classList.add("hidden");
+  el.classList.remove("success");
+}
+
+function setBusy(button, busy) {
+  button.disabled = busy;
+  button.classList.toggle("is-busy", busy);
+  button.setAttribute("aria-busy", String(busy));
+}
+
 // ======================================================
 // ESTADO GLOBAL DE LA APP
 // ======================================================
 let courtsCache = [];
 let selectedSport = "all";
 let currentAdminBookings = [];
+let currentSession = null;
+let pendingSlot = null; // horario que el usuario tocó antes de iniciar sesión
+let holdState = null; // retención activa del usuario
+let gridKey = "";
+let availabilityRequest = 0;
+let currentClient = null; // cliente escaneado en el panel admin
 
 // ======================================================
 // POBLADO INICIAL DEL SITIO CON BUSINESS_CONFIG
@@ -136,6 +322,12 @@ function hydrateBusinessInfo() {
     `
     )
     .join("");
+
+  // Botones de login social según configuración
+  document.querySelectorAll("[data-oauth]").forEach((btn) => {
+    if (!AUTH_CONFIG[btn.dataset.oauth]) btn.classList.add("hidden");
+  });
+  document.getElementById("loyalty-goal").textContent = BUSINESS_CONFIG.lealtad.pelotasPorPremio;
 }
 
 // ======================================================
@@ -161,19 +353,23 @@ function setupNavigation() {
   handleRoute();
 }
 
+function isAdminRoute() {
+  return window.location.hash === "#admin";
+}
+
 function handleRoute() {
-  const isAdminRoute = window.location.hash === "#admin";
   const publicView = document.getElementById("public-view");
   const adminView = document.getElementById("admin-view");
   const waFloat = document.getElementById("floating-whatsapp");
 
-  if (isAdminRoute) {
+  if (isAdminRoute()) {
     publicView.classList.add("hidden");
     adminView.classList.remove("hidden");
     waFloat.classList.add("hidden");
     window.scrollTo(0, 0);
     syncAdminSession();
   } else {
+    stopScanner();
     adminView.classList.add("hidden");
     publicView.classList.remove("hidden");
     waFloat.classList.remove("hidden");
@@ -181,7 +377,7 @@ function handleRoute() {
 }
 
 // ======================================================
-// CARGA DE CANCHAS DESDE SUPABASE (O RESPUESTO LOCAL)
+// CARGA DE CANCHAS DESDE SUPABASE (O RESPALDO LOCAL)
 // ======================================================
 function buildFallbackCourts() {
   const list = [];
@@ -221,17 +417,22 @@ async function fetchCourts() {
 // ======================================================
 // CONSULTA DE DISPONIBILIDAD (VISITANTES)
 // ======================================================
+function selectedDate() {
+  return document.getElementById("visitor-date").value || getTodayISO();
+}
+
 async function loadPublicAvailability() {
-  const dateInput = document.getElementById("visitor-date");
   const statusEl = document.getElementById("availability-status");
   const gridEl = document.getElementById("availability-grid");
-  const selectedDate = dateInput.value || getTodayISO();
-
-  statusEl.classList.add("hidden");
-  gridEl.innerHTML = `<div class="card">Cargando disponibilidad...</div>`;
+  const fecha = selectedDate();
+  const requestId = ++availabilityRequest;
 
   if (courtsCache.length === 0) {
     await fetchCourts();
+  }
+
+  if (!gridEl.children.length) {
+    gridEl.innerHTML = `<div class="card">Cargando disponibilidad...</div>`;
   }
 
   let occupiedSlots = [];
@@ -244,8 +445,10 @@ async function loadPublicAvailability() {
     // SOLO consulta la vista pública sin datos personales de clientes
     const { data, error } = await supabase
       .from("disponibilidad_publica")
-      .select("cancha_id, fecha, hora_inicio, hora_fin")
-      .eq("fecha", selectedDate);
+      .select("cancha_id, fecha, hora_inicio, hora_fin, estado")
+      .eq("fecha", fecha);
+
+    if (requestId !== availabilityRequest) return; // llegó una respuesta más nueva
 
     if (error) {
       console.error("Error consultando disponibilidad:", error);
@@ -253,14 +456,17 @@ async function loadPublicAvailability() {
         "No se pudo conectar con la base de datos en este momento. Intenta nuevamente.";
       statusEl.classList.remove("hidden");
     } else {
+      statusEl.classList.add("hidden");
       occupiedSlots = data || [];
     }
   }
 
-  renderAvailabilityGrid(selectedDate, occupiedSlots);
+  renderAvailabilityGrid(fecha, occupiedSlots);
 }
 
-function renderAvailabilityGrid(selectedDate, occupiedSlots) {
+// Construye la cuadrícula una vez por fecha/filtro; después solo actualiza el
+// estado de cada botón para que los cambios se animen sin recargar.
+function renderAvailabilityGrid(fecha, occupiedSlots) {
   const gridEl = document.getElementById("availability-grid");
   const filteredCourts =
     selectedSport === "all"
@@ -269,73 +475,101 @@ function renderAvailabilityGrid(selectedDate, occupiedSlots) {
 
   if (filteredCourts.length === 0) {
     gridEl.innerHTML = `<div class="card">No hay canchas activas para este filtro.</div>`;
+    gridKey = "";
     return;
   }
 
   const startHour = BUSINESS_CONFIG.horario.horaApertura;
   const endHour = BUSINESS_CONFIG.horario.horaCierre;
-  const readableDate = formatDateReadable(selectedDate);
+  const key = `${fecha}|${filteredCourts.map((c) => c.id).join(",")}`;
 
-  gridEl.innerHTML = filteredCourts
-    .map((court) => {
-      const courtOccupied = occupiedSlots.filter((o) => o.cancha_id === court.id);
-      const buttonsHtml = [];
-
-      for (let h = startHour; h < endHour; h++) {
-        const slotStartMin = h * 60;
-        const slotEndMin = (h + 1) * 60;
-        const slotLabel = formatHour(h);
-
-        // Verifica si algún bloque o reserva se traslapa con este turno de 1 hora
-        const isOccupied = courtOccupied.some((res) => {
-          const rStart = timeToMinutes(res.hora_inicio);
-          const rEnd = timeToMinutes(res.hora_fin);
-          return rStart < slotEndMin && rEnd > slotStartMin;
-        });
-
-        if (isOccupied) {
-          buttonsHtml.push(`
-            <button type="button" class="slot-btn slot-occupied" disabled>
-              <span class="slot-time">${slotLabel}</span>
-              <span class="slot-state">Ocupado</span>
+  if (key !== gridKey) {
+    gridKey = key;
+    gridEl.innerHTML = filteredCourts
+      .map((court) => {
+        const slots = [];
+        for (let h = startHour; h < endHour; h++) {
+          slots.push(`
+            <button type="button" class="slot-btn" data-court="${court.id}" data-hour="${h}">
+              <span class="slot-time">${formatHour(h)}</span>
+              <span class="slot-state"></span>
             </button>
           `);
-        } else {
-          const msg = `Hola, quiero reservar la cancha ${court.numero} de ${getSportLabel(
-            court.tipo
-          )} el ${readableDate} a las ${slotLabel}`;
-          const waHref = buildWhatsAppUrl(msg);
-
-          buttonsHtml.push(`
-            <a
-              class="slot-btn slot-available"
-              href="${waHref}"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Reservar cancha ${court.numero} de ${getSportLabel(
-            court.tipo
-          )} el ${readableDate} a las ${slotLabel}"
-            >
-              <span class="slot-time">${slotLabel}</span>
-              <span class="slot-state">Disponible</span>
-            </a>
-          `);
         }
-      }
+        return `
+          <article class="card court-card">
+            <div class="court-card-header">
+              <h3>Cancha ${escapeHtml(String(court.numero))} · ${getSportTitle(court.tipo)}</h3>
+              <span class="court-type-tag">${getSportTitle(court.tipo)}</span>
+            </div>
+            <div class="slots-grid">${slots.join("")}</div>
+          </article>
+        `;
+      })
+      .join("");
+  }
 
-      return `
-        <article class="card">
-          <div class="court-card-header">
-            <h3>Cancha ${court.numero} · ${getSportTitle(court.tipo)}</h3>
-            <span class="court-type-tag">${getSportTitle(court.tipo)}</span>
-          </div>
-          <div class="slots-grid">
-            ${buttonsHtml.join("")}
-          </div>
-        </article>
-      `;
-    })
-    .join("");
+  const now = clubNow();
+  gridEl.querySelectorAll(".slot-btn").forEach((btn) => {
+    const courtId = Number(btn.dataset.court);
+    const hour = Number(btn.dataset.hour);
+    const slotStart = hour * 60;
+    const slotEnd = (hour + 1) * 60;
+
+    // Busca reservas o retenciones que se traslapen con este turno de 1 hora
+    const match = occupiedSlots.find(
+      (o) =>
+        Number(o.cancha_id) === courtId &&
+        timeToMinutes(o.hora_inicio) < slotEnd &&
+        timeToMinutes(o.hora_fin) > slotStart
+    );
+
+    let estado = "disponible";
+    if (fecha < now.date || (fecha === now.date && hour <= now.hour)) {
+      estado = "pasado";
+    } else if (
+      holdState &&
+      holdState.courtId === courtId &&
+      holdState.fecha === fecha &&
+      holdState.hour === hour
+    ) {
+      estado = "mio";
+    } else if (match) {
+      estado = match.estado === "retenido" ? "retenido" : "ocupado";
+    }
+    setSlotState(btn, estado);
+  });
+}
+
+const SLOT_LABELS = {
+  disponible: "Disponible",
+  retenido: "Retenido",
+  ocupado: "Ocupado",
+  mio: "Tuyo · pagar",
+  pasado: "No disponible",
+  cargando: "Apartando…"
+};
+
+function setSlotState(btn, estado) {
+  const previous = btn.dataset.estado;
+  if (previous === estado) return;
+  btn.dataset.estado = estado;
+  btn.disabled = !(estado === "disponible" || estado === "mio");
+  btn.querySelector(".slot-state").textContent = SLOT_LABELS[estado];
+
+  const court = courtsCache.find((c) => c.id === Number(btn.dataset.court));
+  const hora = formatHour(Number(btn.dataset.hour));
+  btn.setAttribute(
+    "aria-label",
+    `${courtLabel(court)}, ${hora}: ${SLOT_LABELS[estado]}`
+  );
+
+  // Pequeño pulso cuando un horario cambia de estado en vivo
+  if (previous && previous !== "cargando" && !REDUCED_MOTION.matches) {
+    btn.classList.remove("slot-pulse");
+    void btn.offsetWidth; // reinicia la animación
+    btn.classList.add("slot-pulse");
+  }
 }
 
 function setupAvailabilitySection() {
@@ -357,11 +591,769 @@ function setupAvailabilitySection() {
     });
   });
 
+  // Delegación de eventos: un solo listener para todos los horarios
+  document.getElementById("availability-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".slot-btn");
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.estado === "mio") {
+      openDialog(document.getElementById("hold-dialog"));
+      return;
+    }
+    requestHold({
+      courtId: Number(btn.dataset.court),
+      fecha: selectedDate(),
+      hour: Number(btn.dataset.hour)
+    }, btn);
+  });
+
+  // Refresco periódico: otros usuarios pueden apartar o liberar horarios
+  setInterval(() => {
+    if (!document.hidden && !isAdminRoute()) loadPublicAvailability();
+  }, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !isAdminRoute()) loadPublicAvailability();
+  });
+
   loadPublicAvailability();
 }
 
 // ======================================================
-// PANEL DE ADMINISTRADOR (SUPABASE AUTH + CRUD RESERVAS)
+// RESERVA EN LÍNEA: RETENCIÓN DE 3 MINUTOS Y PAGO FICOHSA
+// ======================================================
+const HOLD_STORAGE_KEY = "dinks_retencion";
+
+function isPaymentConfigured() {
+  const url = FICOHSA_CONFIG.urlPago || "";
+  return url.startsWith("https://") && !url.includes("REEMPLAZAR");
+}
+
+async function requestHold(slot, btn = null) {
+  if (!supabase) {
+    toast("Modo demostración: configura Supabase para reservar en línea.");
+    return;
+  }
+
+  if (holdState) {
+    toast("Ya tienes un horario apartado. Págalo o libéralo primero.");
+    openDialog(document.getElementById("hold-dialog"));
+    return;
+  }
+
+  if (!currentSession) {
+    pendingSlot = slot;
+    openAccount("auth", "Inicia sesión o crea tu cuenta para reservar. Guardamos el horario que elegiste.");
+    return;
+  }
+
+  if (btn) setSlotState(btn, "cargando");
+
+  const { data, error } = await supabase.rpc("crear_retencion", {
+    p_cancha_id: slot.courtId,
+    p_fecha: slot.fecha,
+    p_hora_inicio: formatHour(slot.hour)
+  });
+
+  if (error || !data || !data.length) {
+    toast(errorMessage(error, "No se pudo apartar el horario."), "error");
+    await loadPublicAvailability();
+    return;
+  }
+
+  const row = data[0];
+  startHold({
+    codigo: row.codigo,
+    courtId: slot.courtId,
+    fecha: slot.fecha,
+    hour: slot.hour,
+    monto: Number(row.monto),
+    reservadoHasta: row.reservado_hasta,
+    ahora: row.ahora
+  });
+  await loadPublicAvailability();
+}
+
+function startHold(info) {
+  stopHoldTimers();
+
+  // Ajusta por la diferencia entre el reloj del servidor y el del dispositivo
+  const restanteMs = new Date(info.reservadoHasta) - new Date(info.ahora);
+  holdState = {
+    ...info,
+    expiraMs: Date.now() + restanteMs,
+    totalMs: Math.max(restanteMs, info.totalMs || 0, 1),
+    pagoIniciado: Boolean(info.pagoIniciado),
+    tick: null,
+    poll: null
+  };
+
+  sessionStorage.setItem(
+    HOLD_STORAGE_KEY,
+    JSON.stringify({
+      codigo: info.codigo,
+      courtId: info.courtId,
+      fecha: info.fecha,
+      hour: info.hour,
+      monto: info.monto,
+      totalMs: holdState.totalMs,
+      pagoIniciado: holdState.pagoIniciado
+    })
+  );
+
+  const court = courtsCache.find((c) => c.id === info.courtId);
+  document.getElementById("hold-summary").textContent = `${courtLabel(court)} · ${formatDateReadable(
+    info.fecha
+  )} · ${formatHour(info.hour)}–${formatHour(info.hour + 1)} · ${formatMoney(info.monto)}`;
+
+  document.getElementById("hold-wa-link").href = buildWhatsAppUrl(
+    `Hola, aparté la cancha ${court ? court.numero : ""} de ${getSportLabel(
+      court?.tipo
+    )} el ${formatDateReadable(info.fecha)} a las ${formatHour(info.hour)} y quiero pagar por otro método.`
+  );
+
+  const payBtn = document.getElementById("hold-pay-btn");
+  const statusEl = document.getElementById("hold-status");
+  if (!isPaymentConfigured()) {
+    payBtn.disabled = true;
+    payBtn.textContent = "Pago en línea próximamente";
+    statusEl.textContent = "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.";
+  } else {
+    payBtn.disabled = false;
+    payBtn.textContent = "Pagar con Ficohsa";
+    statusEl.textContent = holdState.pagoIniciado
+      ? "Esperando la confirmación de Ficohsa…"
+      : "";
+  }
+  statusEl.classList.toggle("waiting", holdState.pagoIniciado);
+
+  document.getElementById("hold-active").classList.remove("hidden");
+  document.getElementById("hold-done").classList.add("hidden");
+  openDialog(document.getElementById("hold-dialog"));
+
+  updateCountdown();
+  holdState.tick = setInterval(updateCountdown, 250);
+  holdState.poll = setInterval(checkHoldStatus, 5000);
+  updateHoldChip();
+}
+
+function updateCountdown() {
+  if (!holdState) return;
+  const remaining = Math.max(0, holdState.expiraMs - Date.now());
+  const seconds = Math.ceil(remaining / 1000);
+  const timer = document.getElementById("hold-timer");
+  timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  timer.classList.toggle("urgent", seconds <= 30);
+  document.getElementById("hold-progress").style.transform = `scaleX(${
+    remaining / holdState.totalMs
+  })`;
+  document.getElementById("hold-progress").classList.toggle("urgent", seconds <= 30);
+
+  const chipTime = document.getElementById("hold-chip-time");
+  if (chipTime) chipTime.textContent = timer.textContent;
+
+  if (remaining <= 0) {
+    checkHoldStatus(true);
+  }
+}
+
+async function checkHoldStatus(expired = false) {
+  if (!holdState || !supabase) return;
+  const codigo = holdState.codigo;
+  const { data, error } = await supabase.rpc("mi_reserva", { p_codigo: codigo });
+  if (!holdState || holdState.codigo !== codigo) return;
+  if (error) {
+    if (expired) finishHold("expirado");
+    return;
+  }
+  const estado = data?.[0]?.estado;
+  if (estado === "confirmado") {
+    finishHold("confirmado");
+  } else if (estado === "expirado" || estado === "cancelado" || !estado || expired) {
+    finishHold("expirado");
+  }
+}
+
+function stopHoldTimers() {
+  if (holdState) {
+    clearInterval(holdState.tick);
+    clearInterval(holdState.poll);
+  }
+}
+
+function clearHold() {
+  stopHoldTimers();
+  holdState = null;
+  sessionStorage.removeItem(HOLD_STORAGE_KEY);
+  updateHoldChip();
+}
+
+function finishHold(resultado) {
+  const pagoIniciado = holdState?.pagoIniciado;
+  clearHold();
+
+  const icon = document.getElementById("hold-done-icon");
+  const title = document.getElementById("hold-done-title");
+  const text = document.getElementById("hold-done-text");
+
+  if (resultado === "confirmado") {
+    icon.className = "result-icon result-ok";
+    title.textContent = "¡Reserva confirmada!";
+    text.textContent =
+      "Tu pago fue recibido y sumaste 1 pelota. Te esperamos en la cancha: muestra tu QR al llegar.";
+    refreshProfileIfOpen();
+  } else {
+    icon.className = "result-icon result-time";
+    title.textContent = "Tiempo agotado";
+    text.textContent = pagoIniciado
+      ? "El horario se liberó. Si completaste el pago, revisa “Mis reservas” en unos minutos; si el horario ya no estaba libre, te contactaremos para el reembolso."
+      : "El horario se liberó porque no se completó el pago. Puedes intentarlo de nuevo.";
+  }
+
+  document.getElementById("hold-active").classList.add("hidden");
+  const done = document.getElementById("hold-done");
+  done.classList.remove("hidden");
+  done.classList.add("panel-enter");
+  openDialog(document.getElementById("hold-dialog"));
+  loadPublicAvailability();
+}
+
+function goToPayment() {
+  if (!holdState || !isPaymentConfigured()) return;
+  const url = FICOHSA_CONFIG.urlPago
+    .replaceAll("{referencia}", encodeURIComponent(holdState.codigo))
+    .replaceAll("{monto}", encodeURIComponent(holdState.monto.toFixed(2)));
+
+  holdState.pagoIniciado = true;
+  const saved = JSON.parse(sessionStorage.getItem(HOLD_STORAGE_KEY) || "{}");
+  sessionStorage.setItem(HOLD_STORAGE_KEY, JSON.stringify({ ...saved, pagoIniciado: true }));
+
+  const statusEl = document.getElementById("hold-status");
+  statusEl.textContent = "Esperando la confirmación de Ficohsa…";
+  statusEl.classList.add("waiting");
+
+  // Nueva pestaña para que el contador siga visible; si el navegador la
+  // bloquea, se redirige en la misma pestaña (la retención se restaura al volver).
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) window.location.assign(url);
+}
+
+async function cancelHold() {
+  if (!holdState) return;
+  const btn = document.getElementById("hold-cancel-btn");
+  setBusy(btn, true);
+  await supabase.rpc("cancelar_retencion", { p_codigo: holdState.codigo });
+  setBusy(btn, false);
+  clearHold();
+  closeDialog(document.getElementById("hold-dialog"));
+  toast("Horario liberado.");
+  loadPublicAvailability();
+}
+
+// Si el usuario recarga o vuelve de la pasarela, retoma su retención.
+async function restoreHold() {
+  const saved = JSON.parse(sessionStorage.getItem(HOLD_STORAGE_KEY) || "null");
+  if (!saved || !supabase || !currentSession || !UUID_RE.test(saved.codigo || "")) return;
+
+  const { data, error } = await supabase.rpc("mi_reserva", { p_codigo: saved.codigo });
+  const row = data?.[0];
+  if (error || !row) {
+    sessionStorage.removeItem(HOLD_STORAGE_KEY);
+    return;
+  }
+  if (row.estado === "retenido") {
+    startHold({ ...saved, reservadoHasta: row.reservado_hasta, ahora: row.ahora });
+  } else if (row.estado === "confirmado") {
+    holdState = { ...saved };
+    finishHold("confirmado");
+  } else {
+    holdState = { ...saved };
+    finishHold("expirado");
+  }
+}
+
+// Recordatorio flotante cuando el usuario cierra el modal con un horario apartado
+function updateHoldChip() {
+  let chip = document.getElementById("hold-chip");
+  if (!holdState) {
+    chip?.remove();
+    return;
+  }
+  if (!chip) {
+    chip = document.createElement("button");
+    chip.type = "button";
+    chip.id = "hold-chip";
+    chip.className = "hold-chip";
+    chip.innerHTML = `<span class="hold-chip-dot" aria-hidden="true"></span> Horario apartado · <strong id="hold-chip-time"></strong>`;
+    chip.addEventListener("click", () => openDialog(document.getElementById("hold-dialog")));
+    document.body.appendChild(chip);
+  }
+}
+
+function setupHoldDialog() {
+  document.getElementById("hold-pay-btn").addEventListener("click", goToPayment);
+  document.getElementById("hold-cancel-btn").addEventListener("click", cancelHold);
+}
+
+// ======================================================
+// CUENTA DE USUARIO (SUPABASE AUTH)
+// ======================================================
+const accountDialog = () => document.getElementById("account-dialog");
+
+function showPanel(name) {
+  const dialog = accountDialog();
+  dialog.querySelectorAll("[data-panel]").forEach((panel) => {
+    const isTarget = panel.id === `panel-${name}`;
+    panel.classList.toggle("hidden", !isTarget);
+    if (isTarget) {
+      panel.classList.remove("panel-enter");
+      void panel.offsetWidth;
+      panel.classList.add("panel-enter");
+    }
+  });
+  dialog.querySelectorAll("[data-msg]").forEach(hideMessage);
+}
+
+function openAccount(panel = null, context = "") {
+  if (!supabase) {
+    toast("Modo demostración: configura Supabase en config.js para usar cuentas.");
+    return;
+  }
+  const target = panel || (currentSession ? "profile" : "auth");
+  const contextEl = document.getElementById("auth-context");
+  contextEl.textContent = context;
+  contextEl.classList.toggle("hidden", !context);
+
+  showPanel(target);
+  if (target === "profile") loadProfile();
+  openDialog(accountDialog());
+}
+
+function switchAuthTab(tab) {
+  const isSignup = tab === "signup";
+  document.getElementById("tab-login").classList.toggle("active", !isSignup);
+  document.getElementById("tab-signup").classList.toggle("active", isSignup);
+  document.getElementById("tab-login").setAttribute("aria-selected", String(!isSignup));
+  document.getElementById("tab-signup").setAttribute("aria-selected", String(isSignup));
+  document.querySelector("#panel-auth .tabs").dataset.active = tab;
+
+  const show = document.getElementById(isSignup ? "form-signup" : "form-login");
+  const hide = document.getElementById(isSignup ? "form-login" : "form-signup");
+  hide.classList.add("hidden");
+  show.classList.remove("hidden", "panel-enter");
+  void show.offsetWidth;
+  show.classList.add("panel-enter");
+}
+
+function updateAccountButton() {
+  document.getElementById("account-btn-label").textContent = currentSession ? "Mi cuenta" : "Ingresar";
+}
+
+function setupAccount() {
+  document.getElementById("account-btn").addEventListener("click", () => openAccount());
+  document.getElementById("tab-login").addEventListener("click", () => switchAuthTab("login"));
+  document.getElementById("tab-signup").addEventListener("click", () => switchAuthTab("signup"));
+
+  accountDialog().querySelectorAll("[data-go]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.go === "profile") loadProfile();
+      showPanel(btn.dataset.go);
+    });
+  });
+
+  // Login social
+  document.querySelectorAll("[data-oauth]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      setBusy(btn, true);
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: btn.dataset.oauth,
+        options: { redirectTo: REDIRECT_URL }
+      });
+      if (error) {
+        setBusy(btn, false);
+        toast("Ese método de acceso no está disponible por ahora.", "error");
+      }
+    });
+  });
+
+  // Ingresar con correo
+  const loginForm = document.getElementById("form-login");
+  const resendBtn = document.getElementById("resend-verification-btn");
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = loginForm.querySelector("[data-msg]");
+    const submit = loginForm.querySelector('[type="submit"]');
+    hideMessage(msg);
+    resendBtn.classList.add("hidden");
+
+    const email = document.getElementById("login-user-email").value.trim().toLowerCase();
+    const password = document.getElementById("login-user-password").value;
+    if (!isValidEmail(email) || !password) {
+      showMessage(msg, "Escribe un correo y una contraseña válidos.");
+      return;
+    }
+
+    setBusy(submit, true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(submit, false);
+
+    if (error) {
+      if (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message)) {
+        showMessage(msg, "Tu correo aún no está verificado. Revisa tu bandeja de entrada.");
+        resendBtn.classList.remove("hidden");
+      } else {
+        // Mensaje genérico: no revela si el correo existe
+        showMessage(msg, errorMessage(error, "Correo o contraseña incorrectos."));
+      }
+      return;
+    }
+    loginForm.reset();
+  });
+
+  resendBtn.addEventListener("click", async () => {
+    const email = document.getElementById("login-user-email").value.trim().toLowerCase();
+    if (!isValidEmail(email)) return;
+    setBusy(resendBtn, true);
+    await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: REDIRECT_URL } });
+    setBusy(resendBtn, false);
+    resendBtn.classList.add("hidden");
+    toast("Si la cuenta existe, te reenviamos el correo de verificación.", "success");
+  });
+
+  // Crear cuenta
+  const signupForm = document.getElementById("form-signup");
+  signupForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = signupForm.querySelector("[data-msg]");
+    const submit = signupForm.querySelector('[type="submit"]');
+    hideMessage(msg);
+
+    const nombre = document.getElementById("signup-name").value.trim().slice(0, 120);
+    const email = document.getElementById("signup-email").value.trim().toLowerCase();
+    const password = document.getElementById("signup-password").value;
+    const password2 = document.getElementById("signup-password2").value;
+
+    if (nombre.length < 2) return showMessage(msg, "Escribe tu nombre.");
+    if (!isValidEmail(email)) return showMessage(msg, "Escribe un correo válido.");
+    const problem = passwordProblem(password);
+    if (problem) return showMessage(msg, problem);
+    if (password !== password2) return showMessage(msg, "Las contraseñas no coinciden.");
+
+    setBusy(submit, true);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: REDIRECT_URL, data: { nombre } }
+    });
+    setBusy(submit, false);
+
+    if (error) {
+      if (/password/i.test(error.message)) {
+        showMessage(msg, "Esa contraseña es muy débil o común. Prueba otra.");
+      } else {
+        showMessage(msg, errorMessage(error, "No se pudo crear la cuenta."));
+      }
+      return;
+    }
+
+    signupForm.reset();
+    if (!data.session) {
+      // Verificación obligatoria por correo
+      document.getElementById("verify-email").textContent = email;
+      showPanel("verify");
+    }
+  });
+
+  // Olvidé mi contraseña
+  const forgotForm = document.getElementById("form-forgot");
+  forgotForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = forgotForm.querySelector("[data-msg]");
+    const submit = forgotForm.querySelector('[type="submit"]');
+    const email = document.getElementById("forgot-email").value.trim().toLowerCase();
+    if (!isValidEmail(email)) return showMessage(msg, "Escribe un correo válido.");
+
+    setBusy(submit, true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT_URL });
+    setBusy(submit, false);
+    if (error && (error.status === 429 || /rate limit/i.test(error.message))) {
+      return showMessage(msg, errorMessage(error));
+    }
+    // Mismo mensaje exista o no la cuenta (evita enumerar usuarios)
+    showMessage(msg, "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.", true);
+    forgotForm.reset();
+  });
+
+  // Nueva contraseña
+  const newPassForm = document.getElementById("form-new-password");
+  newPassForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = newPassForm.querySelector("[data-msg]");
+    const submit = newPassForm.querySelector('[type="submit"]');
+    const password = document.getElementById("new-password").value;
+    const password2 = document.getElementById("new-password2").value;
+    const problem = passwordProblem(password);
+    if (problem) return showMessage(msg, problem);
+    if (password !== password2) return showMessage(msg, "Las contraseñas no coinciden.");
+
+    setBusy(submit, true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(submit, false);
+    if (error) {
+      return showMessage(msg, errorMessage(error, "No se pudo cambiar la contraseña. Solicita un enlace nuevo."));
+    }
+    newPassForm.reset();
+    toast("Contraseña actualizada.", "success");
+    showPanel("profile");
+    loadProfile();
+  });
+
+  // Perfil: datos, QR, cerrar sesión
+  const profileForm = document.getElementById("form-profile");
+  profileForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = profileForm.querySelector("[data-msg]");
+    const submit = profileForm.querySelector('[type="submit"]');
+    const nombre = document.getElementById("profile-name-input").value.trim().slice(0, 120) || null;
+    const telefono = document.getElementById("profile-phone-input").value.trim().slice(0, 30) || null;
+    if (telefono && !/^[+\d\s()-]{7,30}$/.test(telefono)) {
+      return showMessage(msg, "Escribe un teléfono válido.");
+    }
+
+    setBusy(submit, true);
+    const { error } = await supabase
+      .from("perfiles")
+      .update({ nombre, telefono })
+      .eq("id", currentSession.user.id);
+    setBusy(submit, false);
+    if (error) return showMessage(msg, "No se pudieron guardar tus datos.");
+    showMessage(msg, "Datos guardados.", true);
+    document.getElementById("profile-name").textContent = nombre || currentSession.user.email;
+  });
+
+  document.getElementById("qr-regenerate-btn").addEventListener("click", async () => {
+    if (!window.confirm("Tu código QR actual dejará de funcionar. ¿Generar uno nuevo?")) return;
+    const { data, error } = await supabase.rpc("regenerar_qr");
+    if (error) return toast("No se pudo generar el código.", "error");
+    renderQr(data);
+    toast("Nuevo código QR generado.", "success");
+  });
+
+  document.getElementById("logout-user-btn").addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    closeDialog(accountDialog());
+    toast("Sesión cerrada.");
+  });
+
+  // Eliminar cuenta (doble confirmación: escribir ELIMINAR)
+  const deleteInput = document.getElementById("delete-confirm");
+  const deleteBtn = document.getElementById("delete-submit");
+  deleteInput.addEventListener("input", () => {
+    deleteBtn.disabled = deleteInput.value.trim() !== "ELIMINAR";
+  });
+
+  document.getElementById("form-delete").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = e.target.querySelector("[data-msg]");
+    if (deleteInput.value.trim() !== "ELIMINAR") return;
+
+    setBusy(deleteBtn, true);
+    const { error } = await supabase.functions.invoke("eliminar-cuenta", {
+      body: { confirmacion: "ELIMINAR" }
+    });
+    setBusy(deleteBtn, false);
+    if (error) {
+      return showMessage(msg, "No se pudo eliminar la cuenta. Intenta más tarde o contáctanos.");
+    }
+    await supabase.auth.signOut({ scope: "local" });
+    e.target.reset();
+    deleteBtn.disabled = true;
+    closeDialog(accountDialog());
+    toast("Tu cuenta fue eliminada.", "success");
+  });
+}
+
+// ======================================================
+// PERFIL: PELOTAS, QR Y RESERVAS
+// ======================================================
+async function loadProfile() {
+  if (!currentSession) return;
+  const user = currentSession.user;
+
+  const { data: perfil } = await supabase
+    .from("perfiles")
+    .select("nombre, telefono, pelotas, qr_token")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const nombre = perfil?.nombre || user.user_metadata?.nombre || user.user_metadata?.full_name || "";
+  document.getElementById("profile-name").textContent = nombre || user.email;
+  document.getElementById("profile-email").textContent = user.email || "";
+  document.getElementById("profile-avatar").textContent = (nombre || user.email || "?")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+  document.getElementById("profile-name-input").value = perfil?.nombre || "";
+  document.getElementById("profile-phone-input").value = perfil?.telefono || "";
+
+  renderLoyalty(perfil?.pelotas || 0);
+  if (perfil?.qr_token) renderQr(perfil.qr_token);
+  loadMyBookings();
+}
+
+function renderLoyalty(pelotas) {
+  const goal = BUSINESS_CONFIG.lealtad.pelotasPorPremio;
+  const premios = Math.floor(pelotas / goal);
+  const progreso = pelotas % goal;
+
+  document.getElementById("loyalty-count").textContent = progreso;
+  const bar = document.getElementById("loyalty-progress");
+  bar.style.transform = "scaleX(0)";
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      bar.style.transform = `scaleX(${progreso / goal})`;
+    });
+  });
+
+  const balls = document.getElementById("loyalty-balls");
+  balls.innerHTML = Array.from(
+    { length: goal },
+    (_, i) => `<span class="ball${i < progreso ? " filled" : ""}" style="--i:${i}"></span>`
+  ).join("");
+
+  const faltan = goal - progreso;
+  document.getElementById("loyalty-text").textContent =
+    premios > 0
+      ? `¡Tienes ${premios} cancha${premios > 1 ? "s" : ""} gratis! Muestra tu QR en recepción para canjearla.`
+      : `Te ${faltan === 1 ? "falta 1 pelota" : `faltan ${faltan} pelotas`} para tu próxima cancha gratis.`;
+}
+
+async function renderQr(token) {
+  const box = document.getElementById("profile-qr");
+  try {
+    await loadScript("./assets/vendor/qrcode-generator-1.4.4.js");
+    const qr = window.qrcode(0, "M");
+    qr.addData(`${QR_PREFIX}${token}`);
+    qr.make();
+    const img = document.createElement("img");
+    img.src = qr.createDataURL(6, 8);
+    img.alt = "Tu código QR personal";
+    img.width = 168;
+    img.height = 168;
+    box.replaceChildren(img);
+  } catch (err) {
+    console.error(err);
+    box.textContent = "No se pudo mostrar el QR.";
+  }
+}
+
+async function loadMyBookings() {
+  const list = document.getElementById("profile-bookings");
+  const { data, error } = await supabase
+    .from("reservas")
+    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en")
+    .eq("usuario_id", currentSession.user.id)
+    .gte("fecha", getTodayISO())
+    .in("estado", ACTIVE_STATES)
+    .order("fecha", { ascending: true })
+    .order("hora_inicio", { ascending: true })
+    .limit(10);
+
+  if (error) {
+    list.innerHTML = `<p class="muted small">No se pudieron cargar tus reservas.</p>`;
+    return;
+  }
+
+  const vigentes = (data || []).filter(
+    (r) => r.estado === "confirmado" || new Date(r.reservado_hasta) > new Date()
+  );
+  if (!vigentes.length) {
+    list.innerHTML = `<p class="muted small">Aún no tienes reservas próximas.</p>`;
+    return;
+  }
+
+  list.innerHTML = vigentes
+    .map((r) => {
+      const court = courtsCache.find((c) => c.id === Number(r.cancha_id));
+      const tag =
+        r.estado === "confirmado"
+          ? `<span class="booking-tag confirmado">${r.pagado_en ? "Pagada" : "Confirmada"}</span>`
+          : `<span class="booking-tag retenido">Pendiente de pago</span>`;
+      return `
+        <div class="mini-booking">
+          <div>
+            <strong>${escapeHtml(courtLabel(court))}</strong>
+            <span class="muted small">${formatDateReadable(r.fecha)} · ${normalizeTime(
+              r.hora_inicio
+            )}–${normalizeTime(r.hora_fin)}</span>
+          </div>
+          ${tag}
+        </div>`;
+    })
+    .join("");
+}
+
+function refreshProfileIfOpen() {
+  const panel = document.getElementById("panel-profile");
+  if (accountDialog().open && !panel.classList.contains("hidden")) loadProfile();
+}
+
+// ======================================================
+// CAMBIOS DE SESIÓN
+// ======================================================
+async function handleAuthChange(event, session) {
+  currentSession = session;
+  updateAccountButton();
+
+  if (event === "PASSWORD_RECOVERY") {
+    openAccount("new-password");
+    return;
+  }
+
+  if (event === "SIGNED_IN") {
+    if (URL_INICIAL.get("type") === "signup" && !handleAuthChange.verifiedShown) {
+      handleAuthChange.verifiedShown = true;
+      toast("¡Correo verificado! Ya puedes reservar.", "success");
+    }
+
+    if (pendingSlot) {
+      const slot = pendingSlot;
+      pendingSlot = null;
+      closeDialog(accountDialog());
+      requestHold(slot);
+    } else if (accountDialog().open) {
+      const authPanel = document.getElementById("panel-auth");
+      if (!authPanel.classList.contains("hidden")) {
+        showPanel("profile");
+        loadProfile();
+      }
+    }
+  }
+
+  if (event === "SIGNED_OUT") {
+    clearHold();
+    pendingSlot = null;
+    if (accountDialog().open) showPanel("auth");
+  }
+
+  if (isAdminRoute() && (event === "SIGNED_IN" || event === "SIGNED_OUT")) {
+    syncAdminSession();
+  }
+}
+
+// Errores de enlaces de correo vencidos o inválidos (#error=...)
+function handleAuthUrlErrors() {
+  if (!URL_INICIAL.get("error")) return;
+  const code = URL_INICIAL.get("error_code") || "";
+  toast(
+    code === "otp_expired"
+      ? "El enlace expiró o ya fue usado. Solicita uno nuevo."
+      : "No se pudo completar el acceso. Intenta de nuevo.",
+    "error"
+  );
+  history.replaceState(null, "", REDIRECT_URL);
+}
+
+// ======================================================
+// PANEL DE ADMINISTRADOR (ROL VERIFICADO EN EL SERVIDOR)
 // ======================================================
 function populateTimeSelects() {
   const startSelect = document.getElementById("booking-start");
@@ -394,33 +1386,21 @@ function populateTimeSelects() {
 function populateCourtSelect() {
   const select = document.getElementById("booking-court");
   select.innerHTML = courtsCache
-    .map(
-      (c) =>
-        `<option value="${c.id}">Cancha ${c.numero} · ${getSportTitle(c.tipo)}</option>`
-    )
+    .map((c) => `<option value="${c.id}">${escapeHtml(courtLabel(c))}</option>`)
     .join("");
 }
 
-function showMessage(el, text, isSuccess = false) {
-  el.textContent = text;
-  el.classList.remove("hidden", "success");
-  if (isSuccess) el.classList.add("success");
-}
-
-function hideMessage(el) {
-  el.textContent = "";
-  el.classList.add("hidden");
-  el.classList.remove("success");
+function showAdminBox(box) {
+  ["admin-login-box", "admin-denied-box", "admin-dashboard"].forEach((id) => {
+    document.getElementById(id).classList.toggle("hidden", id !== box);
+  });
 }
 
 async function syncAdminSession() {
-  const loginBox = document.getElementById("admin-login-box");
-  const dashboard = document.getElementById("admin-dashboard");
   const loginError = document.getElementById("login-error");
 
   if (!supabase) {
-    loginBox.classList.remove("hidden");
-    dashboard.classList.add("hidden");
+    showAdminBox("admin-login-box");
     showMessage(
       loginError,
       "Configura la URL y anon key de Supabase en config.js para habilitar el acceso."
@@ -432,17 +1412,27 @@ async function syncAdminSession() {
     data: { session }
   } = await supabase.auth.getSession();
 
-  if (session && session.user) {
-    loginBox.classList.add("hidden");
-    dashboard.classList.remove("hidden");
-    document.getElementById("admin-user-email").textContent = session.user.email;
-    await fetchCourts();
-    populateCourtSelect();
-    await loadAdminBookings();
-  } else {
-    loginBox.classList.remove("hidden");
-    dashboard.classList.add("hidden");
+  if (!session?.user) {
+    stopScanner();
+    showAdminBox("admin-login-box");
+    return;
   }
+
+  // El rol se consulta al servidor. Aunque alguien manipule este JS, las
+  // políticas RLS y las RPC rechazan cualquier acción sin rol admin.
+  const { data: esAdmin, error } = await supabase.rpc("es_admin");
+  if (error || !esAdmin) {
+    stopScanner();
+    document.getElementById("admin-denied-email").textContent = session.user.email || "";
+    showAdminBox("admin-denied-box");
+    return;
+  }
+
+  showAdminBox("admin-dashboard");
+  document.getElementById("admin-user-email").textContent = session.user.email;
+  await fetchCourts();
+  populateCourtSelect();
+  await loadAdminBookings();
 }
 
 async function loadAdminBookings() {
@@ -458,9 +1448,10 @@ async function loadAdminBookings() {
   const { data, error } = await supabase
     .from("reservas")
     .select(
-      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo"
+      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, asistencia_en"
     )
     .eq("fecha", filterDate)
+    .in("estado", ACTIVE_STATES)
     .order("hora_inicio", { ascending: true });
 
   if (error) {
@@ -470,7 +1461,10 @@ async function loadAdminBookings() {
     return;
   }
 
-  currentAdminBookings = data || [];
+  // Oculta retenciones vencidas
+  currentAdminBookings = (data || []).filter(
+    (r) => r.estado === "confirmado" || new Date(r.reservado_hasta) > new Date()
+  );
 
   if (currentAdminBookings.length === 0) {
     listEl.innerHTML = `<p class="muted">No hay reservas ni bloqueos para el ${formatDateReadable(
@@ -481,10 +1475,8 @@ async function loadAdminBookings() {
 
   listEl.innerHTML = currentAdminBookings
     .map((item) => {
-      const court = courtsCache.find((c) => c.id === item.cancha_id);
-      const courtLabel = court
-        ? `Cancha ${court.numero} · ${getSportTitle(court.tipo)}`
-        : `Cancha #${item.cancha_id}`;
+      const court = courtsCache.find((c) => c.id === Number(item.cancha_id));
+      const label = court ? courtLabel(court) : `Cancha #${item.cancha_id}`;
 
       const start = normalizeTime(item.hora_inicio);
       const end = normalizeTime(item.hora_fin);
@@ -494,27 +1486,34 @@ async function loadAdminBookings() {
       const phoneInfo = item.telefono_cliente
         ? ` · ${escapeHtml(item.telefono_cliente)}`
         : "";
+      const tipo = item.tipo === "bloqueo" ? "bloqueo" : "reserva";
+
+      const extraTags = [
+        item.estado === "retenido" ? `<span class="booking-tag retenido">Retenido</span>` : "",
+        item.pagado_en ? `<span class="booking-tag confirmado">Pagada en línea</span>` : "",
+        item.origen === "web" && !item.pagado_en && item.estado === "confirmado"
+          ? `<span class="booking-tag confirmado">Web</span>`
+          : "",
+        item.asistencia_en ? `<span class="booking-tag asistio">Asistió</span>` : ""
+      ].join("");
 
       return `
-        <div class="booking-item" data-id="${item.id}">
+        <div class="booking-item" data-id="${Number(item.id)}">
           <div class="booking-item-top">
-            <strong>${courtLabel} (${start} - ${end})</strong>
-            <span class="booking-tag ${item.tipo}">
-              ${item.tipo === "bloqueo" ? "Bloqueo" : "Reserva"}
+            <strong>${escapeHtml(label)} (${start} - ${end})</strong>
+            <span class="booking-tags">
+              <span class="booking-tag ${tipo}">${tipo === "bloqueo" ? "Bloqueo" : "Reserva"}</span>
+              ${extraTags}
             </span>
           </div>
           <div class="booking-meta">
             ${clientInfo}${phoneInfo}
           </div>
           <div class="booking-actions">
-            <button type="button" class="btn btn-outline btn-sm edit-booking-btn" data-id="${
-              item.id
-            }">
+            <button type="button" class="btn btn-outline btn-sm edit-booking-btn" data-id="${Number(item.id)}">
               Editar
             </button>
-            <button type="button" class="btn btn-dark btn-sm delete-booking-btn" data-id="${
-              item.id
-            }">
+            <button type="button" class="btn btn-dark btn-sm delete-booking-btn" data-id="${Number(item.id)}">
               Eliminar
             </button>
           </div>
@@ -546,7 +1545,7 @@ function resetBookingForm() {
 }
 
 function startEditBooking(id) {
-  const item = currentAdminBookings.find((b) => b.id === id);
+  const item = currentAdminBookings.find((b) => Number(b.id) === id);
   if (!item) return;
 
   document.getElementById("booking-id").value = item.id;
@@ -573,7 +1572,7 @@ async function deleteBooking(id) {
 
   const { error } = await supabase.from("reservas").delete().eq("id", id);
   if (error) {
-    alert("No se pudo eliminar el registro: " + error.message);
+    toast("No se pudo eliminar el registro: " + error.message, "error");
     return;
   }
 
@@ -582,12 +1581,14 @@ async function deleteBooking(id) {
 }
 
 async function hasClientOverlap(canchaId, fecha, horaInicio, horaFin, excludeId = null) {
-  // Verificación previa directa en Supabase para mostrar aviso inmediato
+  // Verificación previa para mostrar aviso inmediato. La garantía real es la
+  // restricción `sin_traslapes` en la base de datos.
   let query = supabase
     .from("reservas")
-    .select("id, hora_inicio, hora_fin")
+    .select("id, hora_inicio, hora_fin, estado, reservado_hasta")
     .eq("cancha_id", canchaId)
-    .eq("fecha", fecha);
+    .eq("fecha", fecha)
+    .in("estado", ACTIVE_STATES);
 
   if (excludeId) {
     query = query.neq("id", excludeId);
@@ -600,6 +1601,9 @@ async function hasClientOverlap(canchaId, fecha, horaInicio, horaFin, excludeId 
   const newEnd = timeToMinutes(horaFin);
 
   return data.some((existing) => {
+    if (existing.estado === "retenido" && new Date(existing.reservado_hasta) <= new Date()) {
+      return false; // retención vencida: no bloquea
+    }
     const exStart = timeToMinutes(existing.hora_inicio);
     const exEnd = timeToMinutes(existing.hora_fin);
     return exStart < newEnd && exEnd > newStart;
@@ -617,6 +1621,17 @@ function setupAdminPanel() {
 
   filterDate.addEventListener("change", loadAdminBookings);
 
+  // Al cambiar la hora de inicio, propone una hora de fin 1 hora después
+  document.getElementById("booking-start").addEventListener("change", (e) => {
+    const endSelect = document.getElementById("booking-end");
+    const startMin = timeToMinutes(e.target.value);
+    if (timeToMinutes(endSelect.value) <= startMin) {
+      const target = Math.min(startMin + 60, BUSINESS_CONFIG.horario.horaCierre * 60);
+      const value = `${String(Math.floor(target / 60)).padStart(2, "0")}:${String(target % 60).padStart(2, "0")}`;
+      if ([...endSelect.options].some((o) => o.value === value)) endSelect.value = value;
+    }
+  });
+
   // Login
   const loginForm = document.getElementById("login-form");
   const loginError = document.getElementById("login-error");
@@ -632,10 +1647,13 @@ function setupAdminPanel() {
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;
+    const submit = loginForm.querySelector('[type="submit"]');
 
+    setBusy(submit, true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(submit, false);
     if (error) {
-      showMessage(loginError, "Credenciales inválidas o usuario no autorizado.");
+      showMessage(loginError, errorMessage(error, "Credenciales inválidas o usuario no autorizado."));
       return;
     }
 
@@ -644,11 +1662,14 @@ function setupAdminPanel() {
   });
 
   // Logout
-  document.getElementById("logout-btn").addEventListener("click", async () => {
+  const logout = async () => {
     if (!supabase) return;
+    stopScanner();
     await supabase.auth.signOut();
     await syncAdminSession();
-  });
+  };
+  document.getElementById("logout-btn").addEventListener("click", logout);
+  document.getElementById("admin-denied-logout").addEventListener("click", logout);
 
   // Cancelar edición
   document.getElementById("booking-cancel-edit").addEventListener("click", () => {
@@ -674,9 +1695,9 @@ function setupAdminPanel() {
     const hora_inicio = document.getElementById("booking-start").value;
     const hora_fin = document.getElementById("booking-end").value;
     const nombre_cliente =
-      document.getElementById("booking-client-name").value.trim() || null;
+      document.getElementById("booking-client-name").value.trim().slice(0, 120) || null;
     const telefono_cliente =
-      document.getElementById("booking-client-phone").value.trim() || null;
+      document.getElementById("booking-client-phone").value.trim().slice(0, 30) || null;
 
     if (timeToMinutes(hora_fin) <= timeToMinutes(hora_inicio)) {
       showMessage(
@@ -712,11 +1733,14 @@ function setupAdminPanel() {
       tipo
     };
 
+    const submit = document.getElementById("booking-submit-btn");
+    setBusy(submit, true);
     const query = editId
       ? supabase.from("reservas").update(payload).eq("id", editId)
       : supabase.from("reservas").insert([payload]);
 
     const { error } = await query;
+    setBusy(submit, false);
 
     if (error) {
       // Código 23P01 = violación de restricción EXCLUDE (sin_traslapes) en PostgreSQL
@@ -725,6 +1749,8 @@ function setupAdminPanel() {
           feedbackEl,
           "No se pudo guardar: el horario se traslapa con otra reserva en la misma cancha."
         );
+      } else if (error.code === "42501") {
+        showMessage(feedbackEl, ERROR_MESSAGES.NO_AUTORIZADO);
       } else {
         showMessage(feedbackEl, `Error al guardar: ${error.message}`);
       }
@@ -742,6 +1768,214 @@ function setupAdminPanel() {
     await loadAdminBookings();
     await loadPublicAvailability();
   });
+
+  setupScanner();
+}
+
+// ======================================================
+// ADMIN: ESCÁNER QR, ASISTENCIA Y PELOTAS
+// ======================================================
+let qrScanner = null;
+let scanBusy = false;
+
+function setupScanner() {
+  document.getElementById("scan-start-btn").addEventListener("click", startScanner);
+  document.getElementById("scan-stop-btn").addEventListener("click", stopScanner);
+  document.getElementById("scan-manual-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const value = document.getElementById("scan-manual-input").value.trim();
+    if (value) processQrCode(value.startsWith(QR_PREFIX) ? value : `${QR_PREFIX}${value}`);
+  });
+
+  // Acciones sobre el cliente escaneado (delegación)
+  document.getElementById("scan-result").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn || !currentClient) return;
+    const action = btn.dataset.action;
+
+    let rpc;
+    let params;
+    let okMessage;
+    if (action === "asistencia") {
+      rpc = "admin_registrar_asistencia";
+      params = { p_reserva_id: Number(btn.dataset.id) };
+      okMessage = "Asistencia registrada.";
+    } else if (action === "pelota") {
+      if (!window.confirm(`¿Sumar 1 pelota manual a ${currentClient.nombre || currentClient.email}?`)) return;
+      rpc = "admin_acreditar_pelota_manual";
+      params = { p_usuario: currentClient.usuario_id };
+      okMessage = "Pelota sumada.";
+    } else if (action === "canje") {
+      if (
+        !window.confirm(
+          `¿Canjear 1 cancha gratis? Se restarán ${currentClient.pelotas_por_premio} pelotas.`
+        )
+      )
+        return;
+      rpc = "admin_canjear_premio";
+      params = { p_usuario: currentClient.usuario_id };
+      okMessage = "Cancha gratis canjeada.";
+    } else {
+      return;
+    }
+
+    setBusy(btn, true);
+    const { data, error } = await supabase.rpc(rpc, params);
+    setBusy(btn, false);
+    if (error) {
+      toast(errorMessage(error), "error");
+      return;
+    }
+    renderClient(data);
+    toast(okMessage, "success");
+  });
+}
+
+async function startScanner() {
+  const status = document.getElementById("scan-status");
+  hideMessage(status);
+
+  if (!window.isSecureContext) {
+    showMessage(status, "La cámara solo funciona en HTTPS (o en localhost).");
+    return;
+  }
+
+  try {
+    await loadScript("./assets/vendor/html5-qrcode-2.3.8.min.js");
+    const Html5Qrcode = window.__Html5QrcodeLibrary__?.Html5Qrcode || window.Html5Qrcode;
+    const reader = document.getElementById("qr-reader");
+    reader.classList.remove("hidden");
+    document.getElementById("scan-start-btn").classList.add("hidden");
+    document.getElementById("scan-stop-btn").classList.remove("hidden");
+
+    qrScanner = new Html5Qrcode("qr-reader", { verbose: false });
+    await qrScanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      (text) => {
+        if (scanBusy) return;
+        stopScanner();
+        processQrCode(text);
+      },
+      () => {}
+    );
+  } catch (err) {
+    console.error(err);
+    await stopScanner();
+    const denied = /NotAllowed|Permission/i.test(String(err?.name || err));
+    showMessage(
+      status,
+      denied
+        ? "Permite el acceso a la cámara en tu navegador para escanear."
+        : "No se pudo abrir la cámara. Usa el campo de código manual."
+    );
+  }
+}
+
+async function stopScanner() {
+  const scanner = qrScanner;
+  qrScanner = null;
+  document.getElementById("qr-reader")?.classList.add("hidden");
+  document.getElementById("scan-start-btn")?.classList.remove("hidden");
+  document.getElementById("scan-stop-btn")?.classList.add("hidden");
+  if (scanner) {
+    try {
+      if (scanner.isScanning) await scanner.stop();
+      scanner.clear();
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+}
+
+async function processQrCode(text) {
+  const status = document.getElementById("scan-status");
+  hideMessage(status);
+  const token = String(text).trim().slice(QR_PREFIX.length);
+  if (!String(text).trim().startsWith(QR_PREFIX) || !UUID_RE.test(token)) {
+    showMessage(status, "Este código no es un QR de Dinks Club House.");
+    return;
+  }
+
+  scanBusy = true;
+  const { data, error } = await supabase.rpc("admin_buscar_por_qr", { p_token: token });
+  scanBusy = false;
+  if (error) {
+    showMessage(status, errorMessage(error, "No se pudo leer el código."));
+    return;
+  }
+  document.getElementById("scan-manual-input").value = "";
+  renderClient(data);
+}
+
+function renderClient(client) {
+  currentClient = client;
+  const box = document.getElementById("scan-result");
+  const goal = client.pelotas_por_premio;
+  const progreso = client.pelotas % goal;
+
+  const reservas = (client.reservas_hoy || [])
+    .map(
+      (r) => `
+      <div class="mini-booking">
+        <div>
+          <strong>Cancha ${Number(r.cancha_numero)} · ${getSportTitle(r.cancha_tipo)}</strong>
+          <span class="muted small">${escapeHtml(r.hora_inicio)}–${escapeHtml(r.hora_fin)}${
+        r.pagada ? " · Pagada" : ""
+      }</span>
+        </div>
+        ${
+          r.asistencia
+            ? `<span class="booking-tag asistio">Asistió${r.pelota_acreditada ? " · +1 pelota" : ""}</span>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-action="asistencia" data-id="${Number(
+                r.id
+              )}">Marcar asistencia</button>`
+        }
+      </div>`
+    )
+    .join("");
+
+  box.innerHTML = `
+    <div class="client-card panel-enter">
+      <div class="profile-head">
+        <div class="avatar" aria-hidden="true">${escapeHtml(
+          (client.nombre || client.email || "?").charAt(0).toUpperCase()
+        )}</div>
+        <div>
+          <h4>${escapeHtml(client.nombre || "Sin nombre")}</h4>
+          <p class="muted small">${escapeHtml(client.email || "")}${
+    client.telefono ? ` · ${escapeHtml(client.telefono)}` : ""
+  }</p>
+        </div>
+      </div>
+
+      <div class="loyalty card-soft">
+        <div class="loyalty-top">
+          <strong>Pelotas</strong>
+          <span><strong>${Number(client.pelotas)}</strong> en total · ${Number(
+    client.premios_disponibles
+  )} cancha(s) gratis</span>
+        </div>
+        <div class="progress progress-lg">
+          <span class="progress-fill" style="transform:scaleX(${progreso / goal})"></span>
+        </div>
+      </div>
+
+      <div>
+        <strong>Reservas de hoy</strong>
+        <div class="profile-bookings">${
+          reservas || `<p class="muted small">Sin reservas confirmadas para hoy.</p>`
+        }</div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline btn-sm" data-action="pelota">Sumar pelota manual</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="canje" ${
+          client.premios_disponibles >= 1 ? "" : "disabled"
+        }>Canjear cancha gratis</button>
+      </div>
+    </div>
+  `;
 }
 
 // ======================================================
@@ -749,10 +1983,28 @@ function setupAdminPanel() {
 // ======================================================
 async function init() {
   hydrateBusinessInfo();
+  setupDialogs();
+  setupHoldDialog();
+  setupAccount();
+
+  if (supabase) {
+    // setTimeout: evita llamar a Supabase dentro del callback (puede bloquearse)
+    supabase.auth.onAuthStateChange((event, session) => {
+      setTimeout(() => handleAuthChange(event, session), 0);
+    });
+    const {
+      data: { session }
+    } = await supabase.auth.getSession();
+    currentSession = session;
+    updateAccountButton();
+  }
+  handleAuthUrlErrors();
+
   await fetchCourts();
   setupAvailabilitySection();
   setupAdminPanel();
   setupNavigation();
+  restoreHold();
 }
 
 init();

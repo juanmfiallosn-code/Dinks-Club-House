@@ -3,6 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!--
+    Content-Security-Policy: limita de dónde se cargan scripts, estilos y conexiones.
+    Si cambias de proyecto Supabase no hace falta tocarla (*.supabase.co).
+  -->
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; frame-src https://www.google.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+  />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Dinks Club House | Pádel y Pickleball</title>
   <meta
     name="description"
@@ -34,17 +43,6 @@
         <span class="brand-name" data-bind="nombre">Dinks Club House</span>
       </a>
 
-      <button
-        id="menu-toggle"
-        class="menu-toggle"
-        type="button"
-        aria-label="Abrir menú"
-        aria-expanded="false"
-      >
-        <span></span>
-        <span></span>
-        <span></span>
-      </button>
 
       <nav id="main-nav" class="main-nav" aria-label="Navegación principal">
         <a href="#inicio">Inicio</a>
@@ -54,6 +52,28 @@
         <a href="#contacto">Contacto</a>
         <a href="#admin" class="nav-admin-link">Admin</a>
       </nav>
+
+      <div class="header-actions">
+        <button id="account-btn" class="account-btn" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" stroke-linecap="round" />
+          </svg>
+          <span id="account-btn-label">Ingresar</span>
+        </button>
+        <button
+          id="menu-toggle"
+          class="menu-toggle"
+          type="button"
+          aria-label="Abrir menú"
+          aria-expanded="false"
+          aria-controls="main-nav"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -157,8 +177,8 @@
           <span class="badge">Horarios en tiempo real</span>
           <h2>Consulta de disponibilidad</h2>
           <p>
-            Selecciona una fecha y toca cualquier horario <strong>Disponible</strong>
-            para solicitar tu reserva directo por WhatsApp.
+            Elige fecha y toca un horario <strong>Disponible</strong>. Lo apartamos
+            para ti por 3 minutos mientras pagas en línea.
           </p>
         </div>
 
@@ -180,6 +200,9 @@
           <div class="legend" aria-label="Leyenda de disponibilidad">
             <span class="legend-item">
               <span class="dot dot-available"></span> Disponible
+            </span>
+            <span class="legend-item">
+              <span class="dot dot-held"></span> Retenido
             </span>
             <span class="legend-item">
               <span class="dot dot-occupied"></span> Ocupado
@@ -284,6 +307,20 @@
         </form>
       </div>
 
+      <!-- Cuenta sin rol de administrador -->
+      <div id="admin-denied-box" class="card admin-login-card hidden" role="alert">
+        <span class="badge">Acceso denegado</span>
+        <h2>Sin permisos de administrador</h2>
+        <p class="muted">
+          La cuenta <strong id="admin-denied-email"></strong> no tiene rol de administrador.
+          Si es un error, pide que la registren en la tabla <code>admins</code>.
+        </p>
+        <div class="form-actions">
+          <a href="#inicio" class="btn btn-outline">Volver al sitio</a>
+          <button type="button" id="admin-denied-logout" class="btn btn-dark">Cerrar sesión</button>
+        </div>
+      </div>
+
       <!-- Dashboard -->
       <div id="admin-dashboard" class="hidden">
         <div class="admin-topbar card">
@@ -296,6 +333,38 @@
             <a href="#inicio" class="btn btn-outline">Ver sitio público</a>
             <button type="button" id="logout-btn" class="btn btn-dark">Cerrar sesión</button>
           </div>
+        </div>
+
+        <!-- Escáner de QR de clientes -->
+        <div class="card scanner-card">
+          <div class="admin-list-header">
+            <div>
+              <h3>Escanear cliente</h3>
+              <p class="muted">Lee el QR del perfil del cliente para ver sus pelotas y reservas de hoy.</p>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="scan-start-btn" class="btn btn-primary">Abrir cámara</button>
+              <button type="button" id="scan-stop-btn" class="btn btn-outline hidden">Detener</button>
+            </div>
+          </div>
+
+          <div id="qr-reader" class="qr-reader hidden"></div>
+
+          <form id="scan-manual-form" class="scan-manual">
+            <label for="scan-manual-input" class="sr-only">Código del cliente</label>
+            <input
+              type="text"
+              id="scan-manual-input"
+              placeholder="O pega el código: DINKS:xxxxxxxx-..."
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="80"
+            />
+            <button type="submit" class="btn btn-outline">Buscar</button>
+          </form>
+
+          <div id="scan-status" class="form-message hidden" role="status"></div>
+          <div id="scan-result" class="scan-result" aria-live="polite"></div>
         </div>
 
         <div class="admin-layout">
@@ -391,6 +460,237 @@
       </div>
     </div>
   </section>
+
+  <!-- MODAL: RETENCIÓN Y PAGO -->
+  <dialog id="hold-dialog" class="modal" aria-labelledby="hold-title">
+    <div class="modal-body">
+      <button type="button" class="modal-close" data-close aria-label="Cerrar">&times;</button>
+
+      <div id="hold-active" class="modal-panel">
+        <span class="badge">Horario apartado</span>
+        <h2 id="hold-title">Completa tu pago</h2>
+        <p id="hold-summary" class="hold-summary"></p>
+
+        <div class="countdown" aria-live="off">
+          <div class="countdown-top">
+            <span class="muted">Tiempo para pagar</span>
+            <strong id="hold-timer" class="countdown-time">3:00</strong>
+          </div>
+          <div class="progress"><span id="hold-progress" class="progress-fill"></span></div>
+        </div>
+
+        <p id="hold-status" class="hold-status" role="status"></p>
+
+        <div class="modal-actions">
+          <button type="button" id="hold-pay-btn" class="btn btn-primary">Pagar con Ficohsa</button>
+          <button type="button" id="hold-cancel-btn" class="btn btn-outline">Liberar horario</button>
+        </div>
+        <p class="muted small">
+          ¿Prefieres otro método? <a id="hold-wa-link" href="#" target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp</a>.
+        </p>
+      </div>
+
+      <div id="hold-done" class="modal-panel hidden">
+        <div class="result-icon" id="hold-done-icon" aria-hidden="true"></div>
+        <h2 id="hold-done-title"></h2>
+        <p id="hold-done-text" class="muted"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" data-close>Entendido</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: CUENTA DE USUARIO -->
+  <dialog id="account-dialog" class="modal" aria-labelledby="account-title">
+    <div class="modal-body">
+      <button type="button" class="modal-close" data-close aria-label="Cerrar">&times;</button>
+      <h2 id="account-title" class="sr-only">Mi cuenta</h2>
+
+      <!-- Ingresar / Crear cuenta -->
+      <section id="panel-auth" class="modal-panel" data-panel>
+        <div class="tabs" role="tablist" aria-label="Acceso">
+          <button type="button" class="tab active" role="tab" id="tab-login" aria-selected="true" aria-controls="form-login">Ingresar</button>
+          <button type="button" class="tab" role="tab" id="tab-signup" aria-selected="false" aria-controls="form-signup">Crear cuenta</button>
+          <span class="tab-indicator" aria-hidden="true"></span>
+        </div>
+
+        <p id="auth-context" class="auth-context hidden"></p>
+
+        <div class="oauth-buttons">
+          <button type="button" class="btn btn-outline btn-block" data-oauth="google">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>
+            Continuar con Google
+          </button>
+          <button type="button" class="btn btn-dark btn-block" data-oauth="apple">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>
+            Continuar con Apple
+          </button>
+        </div>
+
+        <div class="divider"><span>o con tu correo</span></div>
+
+        <form id="form-login" class="form-stack tab-panel" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <div class="field">
+            <label for="login-user-email">Correo electrónico</label>
+            <input type="email" id="login-user-email" required autocomplete="email" maxlength="254" />
+          </div>
+          <div class="field">
+            <label for="login-user-password">Contraseña</label>
+            <input type="password" id="login-user-password" required autocomplete="current-password" minlength="8" maxlength="72" />
+          </div>
+          <div class="form-message hidden" data-msg></div>
+          <button type="submit" class="btn btn-primary">Ingresar</button>
+          <button type="button" class="link-btn" data-go="forgot">Olvidé mi contraseña</button>
+          <button type="button" id="resend-verification-btn" class="link-btn hidden">Reenviar correo de verificación</button>
+        </form>
+
+        <form id="form-signup" class="form-stack tab-panel hidden" role="tabpanel" aria-labelledby="tab-signup" novalidate>
+          <div class="field">
+            <label for="signup-name">Nombre completo</label>
+            <input type="text" id="signup-name" required autocomplete="name" maxlength="120" />
+          </div>
+          <div class="field">
+            <label for="signup-email">Correo electrónico</label>
+            <input type="email" id="signup-email" required autocomplete="email" maxlength="254" />
+          </div>
+          <div class="field">
+            <label for="signup-password">Contraseña</label>
+            <input type="password" id="signup-password" required autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="signup-password-hint" />
+            <small id="signup-password-hint" class="muted small">Mínimo 8 caracteres, con letras y números.</small>
+          </div>
+          <div class="field">
+            <label for="signup-password2">Repite la contraseña</label>
+            <input type="password" id="signup-password2" required autocomplete="new-password" minlength="8" maxlength="72" />
+          </div>
+          <div class="form-message hidden" data-msg></div>
+          <button type="submit" class="btn btn-primary">Crear cuenta</button>
+        </form>
+      </section>
+
+      <!-- Verifica tu correo -->
+      <section id="panel-verify" class="modal-panel hidden" data-panel>
+        <div class="result-icon result-mail" aria-hidden="true"></div>
+        <h3>Revisa tu correo</h3>
+        <p class="muted">
+          Enviamos un enlace de verificación a <strong id="verify-email"></strong>.
+          Ábrelo para activar tu cuenta y poder reservar.
+        </p>
+        <button type="button" class="btn btn-outline btn-block" data-go="auth">Volver a ingresar</button>
+      </section>
+
+      <!-- Olvidé mi contraseña -->
+      <section id="panel-forgot" class="modal-panel hidden" data-panel>
+        <h3>Recuperar contraseña</h3>
+        <p class="muted">Te enviaremos un enlace para crear una contraseña nueva.</p>
+        <form id="form-forgot" class="form-stack" novalidate>
+          <div class="field">
+            <label for="forgot-email">Correo electrónico</label>
+            <input type="email" id="forgot-email" required autocomplete="email" maxlength="254" />
+          </div>
+          <div class="form-message hidden" data-msg></div>
+          <button type="submit" class="btn btn-primary">Enviar enlace</button>
+          <button type="button" class="link-btn" data-go="auth">Volver</button>
+        </form>
+      </section>
+
+      <!-- Nueva contraseña (al abrir el enlace de recuperación) -->
+      <section id="panel-new-password" class="modal-panel hidden" data-panel>
+        <h3>Crea una contraseña nueva</h3>
+        <form id="form-new-password" class="form-stack" novalidate>
+          <div class="field">
+            <label for="new-password">Contraseña nueva</label>
+            <input type="password" id="new-password" required autocomplete="new-password" minlength="8" maxlength="72" />
+          </div>
+          <div class="field">
+            <label for="new-password2">Repite la contraseña</label>
+            <input type="password" id="new-password2" required autocomplete="new-password" minlength="8" maxlength="72" />
+          </div>
+          <div class="form-message hidden" data-msg></div>
+          <button type="submit" class="btn btn-primary">Guardar contraseña</button>
+        </form>
+      </section>
+
+      <!-- Perfil -->
+      <section id="panel-profile" class="modal-panel hidden" data-panel>
+        <div class="profile-head">
+          <div class="avatar" id="profile-avatar" aria-hidden="true"></div>
+          <div>
+            <h3 id="profile-name"></h3>
+            <p class="muted small" id="profile-email"></p>
+          </div>
+        </div>
+
+        <div class="loyalty card-soft">
+          <div class="loyalty-top">
+            <strong>Mis pelotas</strong>
+            <span><strong id="loyalty-count">0</strong> / <span id="loyalty-goal">10</span></span>
+          </div>
+          <div class="progress progress-lg">
+            <span id="loyalty-progress" class="progress-fill"></span>
+          </div>
+          <div class="loyalty-balls" id="loyalty-balls" aria-hidden="true"></div>
+          <p class="muted small" id="loyalty-text"></p>
+        </div>
+
+        <div class="qr-box card-soft">
+          <div>
+            <strong>Mi código QR</strong>
+            <p class="muted small">Muéstralo al llegar al club para registrar tu asistencia y canjear premios.</p>
+            <button type="button" id="qr-regenerate-btn" class="link-btn">Generar un código nuevo</button>
+          </div>
+          <div id="profile-qr" class="qr-image" role="img" aria-label="Código QR personal"></div>
+        </div>
+
+        <div class="card-soft">
+          <strong>Mis próximas reservas</strong>
+          <div id="profile-bookings" class="profile-bookings"></div>
+        </div>
+
+        <details class="card-soft">
+          <summary><strong>Mis datos</strong></summary>
+          <form id="form-profile" class="form-stack" novalidate>
+            <div class="field">
+              <label for="profile-name-input">Nombre</label>
+              <input type="text" id="profile-name-input" autocomplete="name" maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="profile-phone-input">Teléfono</label>
+              <input type="tel" id="profile-phone-input" autocomplete="tel" maxlength="30" />
+            </div>
+            <div class="form-message hidden" data-msg></div>
+            <button type="submit" class="btn btn-outline">Guardar datos</button>
+          </form>
+        </details>
+
+        <div class="modal-actions">
+          <button type="button" id="logout-user-btn" class="btn btn-dark">Cerrar sesión</button>
+          <button type="button" class="link-btn danger" data-go="delete">Eliminar mi cuenta</button>
+        </div>
+      </section>
+
+      <!-- Eliminar cuenta -->
+      <section id="panel-delete" class="modal-panel hidden" data-panel>
+        <h3>Eliminar mi cuenta</h3>
+        <p class="muted">
+          Se borrarán tu perfil, tus pelotas y tu código QR. Tus reservas pasadas quedarán sin datos personales.
+          <strong>No se puede deshacer.</strong>
+        </p>
+        <form id="form-delete" class="form-stack" novalidate>
+          <div class="field">
+            <label for="delete-confirm">Escribe <strong>ELIMINAR</strong> para confirmar</label>
+            <input type="text" id="delete-confirm" autocomplete="off" spellcheck="false" maxlength="20" />
+          </div>
+          <div class="form-message hidden" data-msg></div>
+          <button type="submit" class="btn btn-danger" id="delete-submit" disabled>Eliminar definitivamente</button>
+          <button type="button" class="link-btn" data-go="profile">Cancelar</button>
+        </form>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- AVISOS -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
 
   <!-- BOTÓN FLOTANTE DE WHATSAPP -->
   <a

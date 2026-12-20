@@ -7,6 +7,26 @@ export const SUPABASE_CONFIG = {
   anonKey: "sb_publishable_BNJ2ike47bqc5cCeKXgHmw_XZNz2hGj"
 };
 
+// Pasarela de pago Ficohsa.
+// Reemplaza `urlPago` por el link real cuando Ficohsa lo entregue. Mientras
+// contenga "REEMPLAZAR", el botón de pago se muestra deshabilitado.
+// Marcadores opcionales que la app sustituye antes de redirigir:
+//   {referencia} -> código único de la reserva (UUID). Ficohsa debe devolverlo
+//                   en el webhook para confirmar el pago.
+//   {monto}      -> monto a cobrar (ej. 1200.00)
+// Los secretos de Ficohsa NUNCA van aquí: solo en las variables de entorno de
+// la Edge Function `ficohsa-webhook`.
+export const FICOHSA_CONFIG = {
+  urlPago: "https://REEMPLAZAR-LINK-DE-PAGO-FICOHSA?referencia={referencia}&monto={monto}"
+};
+
+// Inicio de sesión social. Pon en `false` un proveedor que no esté activado en
+// Supabase → Authentication → Providers para ocultar su botón.
+export const AUTH_CONFIG = {
+  google: true,
+  apple: true
+};
+
 export const BUSINESS_CONFIG = {
   nombre: "Dinks Club House",
   eslogan: "Tu punto de encuentro para Pádel y Pickleball.",
@@ -23,7 +43,10 @@ export const BUSINESS_CONFIG = {
   horario: {
     texto: "Lunes a domingo, 9:00 a. m. a 10:00 p. m.",
     horaApertura: 9,  // 09:00
-    horaCierre: 22    // 22:00 (último turno de 1 hora inicia a las 21:00)
+    horaCierre: 22,   // 22:00 (último turno de 1 hora inicia a las 21:00)
+    // Zona horaria del club: define "hoy" y qué horarios ya pasaron.
+    // Debe coincidir con `ajustes.zona_horaria` en Supabase.
+    zonaHoraria: "America/Tegucigalpa"
   },
 
   // Precios
@@ -31,6 +54,12 @@ export const BUSINESS_CONFIG = {
     monto: 1200,
     moneda: "L",
     texto: "L 1,200 / hora"
+  },
+
+  // Programa de lealtad: 1 pelota por reserva pagada; 10 pelotas = 1 cancha gratis.
+  // Debe coincidir con `ajustes.pelotas_por_premio` en Supabase.
+  lealtad: {
+    pelotasPorPremio: 10
   },
 
   // Ubicación
