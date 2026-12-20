@@ -51,25 +51,17 @@ export const BUSINESS_CONFIG = {
   instagramUrl: "https://www.instagram.com/dinksclubhouse.hn/",
   instagramUsuario: "@dinksclubhouse.hn",
 
-  // Imágenes temporales de ejemplo (reemplázalas con tus fotos reales)
+  // Fotos reales del club (archivos en assets/img/)
   imagenes: {
-    hero: "https://images.unsplash.com/photo-1554068865-24cecd4e34b8?auto=format&fit=crop&w=1200&q=80",
+    hero: "./assets/img/club-vista-aerea.jpg",
     galeria: [
       {
-        url: "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?auto=format&fit=crop&w=900&q=80",
-        alt: "Canchas de pádel con iluminación"
+        url: "./assets/img/club-vista-aerea.jpg",
+        alt: "Vista aérea de la cancha de pádel y las canchas de pickleball"
       },
       {
-        url: "https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?auto=format&fit=crop&w=900&q=80",
-        alt: "Partido de raqueta en cancha exterior"
-      },
-      {
-        url: "https://images.unsplash.com/photo-1587280501635-68a0e82cd5ff?auto=format&fit=crop&w=900&q=80",
-        alt: "Equipamiento deportivo en cancha"
-      },
-      {
-        url: "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=900&q=80",
-        alt: "Zona de juegos y entrenamiento"
+        url: "./assets/img/club-ambiente.jpg",
+        alt: "Zona social con césped, toldos y canchas al atardecer"
       }
     ]
   }

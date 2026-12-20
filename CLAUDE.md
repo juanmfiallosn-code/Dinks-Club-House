@@ -29,7 +29,8 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Backend / BD | [Supabase](https://supabase.com) (PostgreSQL + Auth + API REST/PostgREST) |
 | Cliente Supabase | `@supabase/supabase-js@2` importado desde CDN: `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm` |
 | Fuentes | Google Fonts — Plus Jakarta Sans |
-| Integraciones | WhatsApp (`wa.me`), Instagram, Google Maps embed, imágenes de Unsplash |
+| Integraciones | WhatsApp (`wa.me`), Instagram, Google Maps embed |
+| Marca | Azul `#083da6` (`--brand-blue`, footer) y verde lima del logo; acento de UI lima `#a3e635` (`--lime`) |
 | Idioma de UI y código | Español (variables, comentarios, columnas de BD) |
 
 **Arquitectura**:
@@ -65,6 +66,12 @@ Dinks-Club-House/
 ├── styles.css   # Estilos, variables CSS en :root (acento lima #a3e635), responsive, ~890 líneas
 ├── app.js       # Toda la lógica: Supabase, disponibilidad, auth, CRUD, navegación, ~760 líneas
 ├── config.js    # Configuración de Supabase y datos del negocio
+├── assets/img/  # Logos y fotos reales del club
+│   ├── logo-dinks.webp       # Logo completo (texto blanco, fondo transparente: solo sobre fondo oscuro; se usa en el footer azul)
+│   ├── logo-icono.png        # Icono "D" (encabezado)
+│   ├── favicon.png, apple-touch-icon.png  # Derivados del icono
+│   ├── club-vista-aerea.jpg  # Hero y galería
+│   └── club-ambiente.jpg     # Galería
 └── CLAUDE.md    # Este archivo
 ```
 
@@ -91,7 +98,7 @@ No hay comentarios `TODO`/`FIXME` en el código. Los pendientes se infieren:
 
 - **Esquema de BD no versionado**: no existe ningún archivo `.sql` ni migraciones para `canchas`, `reservas`, `disponibilidad_publica`, la restricción `sin_traslapes` ni las políticas RLS. Recrear el backend hoy requiere adivinarlo desde `app.js`.
 - **Autorización admin depende de Supabase**: el frontend muestra el dashboard a *cualquier* usuario autenticado. Hoy está mitigado (registro público desactivado, `anon` sin acceso a `reservas`), pero todo usuario creado en Auth es de facto administrador.
-- **Contenido de ejemplo**: imágenes de Unsplash (`config.js` lo marca como "temporales de ejemplo") y logo SVG genérico ("Logo SVG de ejemplo" en `index.html`).
+- **Galería corta**: solo 2 fotos reales (`BUSINESS_CONFIG.imagenes.galeria`); la vista aérea se repite en hero y galería. Agregar más fotos en `assets/img/` y en `config.js`.
 - **"Tiempo real" no es tiempo real**: la disponibilidad se consulta solo al cargar o al cambiar fecha/filtro; no hay suscripción Realtime de Supabase.
 - **Texto fijo en HTML**: el stat "9am - 10pm" no se hidrata desde `BUSINESS_CONFIG.horario`.
 - **`hasClientOverlap` falla en silencio**: si la consulta da error devuelve `false` (la restricción de BD sigue protegiendo).
@@ -105,7 +112,7 @@ No hay comentarios `TODO`/`FIXME` en el código. Los pendientes se infieren:
 
 No hay instalación de dependencias. Solo hace falta un servidor HTTP estático, porque `app.js` es un ES Module y los navegadores bloquean módulos cargados desde `file://`.
 
-Requisitos: navegador moderno y conexión a internet (Supabase, CDN de jsDelivr, Google Fonts, Unsplash, Google Maps).
+Requisitos: navegador moderno y conexión a internet (Supabase, CDN de jsDelivr, Google Fonts, Google Maps).
 
 Opción A — Python:
 

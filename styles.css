@@ -5,6 +5,7 @@
   --lime: #a3e635;
   --lime-hover: #84cc16;
   --lime-soft: #ecfccb;
+  --brand-blue: #083da6;
   --text: #111827;
   --text-muted: #4b5563;
   --border: #e5e7eb;
@@ -186,10 +187,13 @@ a {
   letter-spacing: -0.02em;
 }
 
+/* El PNG del icono trae margen transparente: se muestra más grande para compensar */
 .brand-logo {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
+  margin: -6px -4px -6px -8px;
   flex-shrink: 0;
+  object-fit: contain;
 }
 
 .menu-toggle {
@@ -545,6 +549,7 @@ select:focus {
 }
 
 .gallery-item {
+  margin: 0; /* quita el margen por defecto de <figure> */
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -754,9 +759,16 @@ select:focus {
 
 /* FOOTER */
 .site-footer {
-  border-top: 1px solid var(--border);
   padding: 40px 0 28px;
-  background-color: var(--bg);
+  background-color: var(--brand-blue);
+  color: #ffffff;
+}
+
+/* Logo completo: texto blanco, requiere fondo oscuro */
+.footer-logo {
+  width: 180px;
+  height: auto;
+  margin-bottom: 12px;
 }
 
 .footer-grid {
@@ -767,7 +779,7 @@ select:focus {
 
 .footer-grid p {
   margin: 4px 0 0;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.78);
   font-size: 0.92rem;
 }
 
@@ -777,13 +789,13 @@ select:focus {
 
 .footer-bottom {
   padding-top: 18px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   font-size: 0.85rem;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .footer-bottom p {
@@ -870,7 +882,7 @@ select:focus {
   }
 
   .gallery-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .admin-layout {
