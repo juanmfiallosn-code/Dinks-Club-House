@@ -1158,11 +1158,13 @@ function setupAccount() {
     if (deleteInput.value.trim() !== "ELIMINAR") return;
 
     setBusy(deleteBtn, true);
-    const { error } = await supabase.functions.invoke("eliminar-cuenta", {
-      body: { confirmacion: "ELIMINAR" }
+    // RPC segura: solo puede borrar la cuenta de quien la llama (auth.uid()).
+    const { error } = await supabase.rpc("eliminar_mi_cuenta", {
+      p_confirmacion: "ELIMINAR"
     });
     setBusy(deleteBtn, false);
     if (error) {
+      console.error("eliminar_mi_cuenta", error);
       return showMessage(msg, "No se pudo eliminar la cuenta. Intenta más tarde o contáctanos.");
     }
     await supabase.auth.signOut({ scope: "local" });

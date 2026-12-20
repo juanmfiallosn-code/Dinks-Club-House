@@ -10,7 +10,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - Portada (hero), sección "El Club" con estadísticas (4 canchas de pádel, 2 de pickleball, L 1,200/hora, horario 9:00–22:00), ubicación con mapa de Google embebido.
 - **Consulta de disponibilidad**: el visitante elige fecha y deporte (Todas / Pádel / Pickleball) y ve una cuadrícula de turnos de 1 hora por cancha con estados `disponible`, `retenido`, `ocupado`, `mio` (apartado por el usuario) y `pasado`. Se refresca cada 20 s y los botones cambian de estado en su sitio, con animación.
 - **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **5 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón "Pagar con Ficohsa", que abre `FICOHSA_CONFIG.urlPago` con `{referencia}` = `reservas.codigo`. La Edge Function `ficohsa-webhook` confirma el pago con la RPC `confirmar_pago`. Sin link real de Ficohsa, el botón aparece deshabilitado y se ofrece WhatsApp.
-- **Cuenta de usuario** (modal "Ingresar / Mi cuenta"): registro con verificación por correo, login con email, Google y Apple, recuperación de contraseña, perfil con pelotas, QR personal, próximas reservas y edición de nombre y teléfono. "Eliminar mi cuenta" llama a la Edge Function `eliminar-cuenta`.
+- **Cuenta de usuario** (modal "Ingresar / Mi cuenta"): registro con verificación por correo, login con email, Google y Apple, recuperación de contraseña, perfil con pelotas, QR personal, próximas reservas y edición de nombre y teléfono. "Eliminar mi cuenta" llama a la RPC `eliminar_mi_cuenta` (migración `20261221000000_eliminar_cuenta_rpc.sql`), que anonimiza y borra solo la cuenta de quien la llama.
 - **Lealtad**: 1 pelota por reserva pagada (o por asistencia/manual desde admin); 10 pelotas = 1 cancha gratis, que canjea el admin.
 - Galería de fotos, contacto (WhatsApp, Instagram), botón flotante de WhatsApp y pie de página.
 
@@ -31,7 +31,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Build | Ninguno. No hay `package.json`, bundler, transpilador ni dependencias npm |
 | Backend / BD | [Supabase](https://supabase.com) (PostgreSQL + Auth + API REST/PostgREST) |
 | Cliente Supabase | `@supabase/supabase-js@2` importado desde CDN: `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm` |
-| Edge Functions | Deno + TypeScript en `supabase/functions/` (`ficohsa-webhook`, `eliminar-cuenta`) |
+| Edge Functions | Deno + TypeScript en `supabase/functions/` (`ficohsa-webhook`; aún sin desplegar) |
 | Librerías QR | Copiadas en `assets/vendor/` (sin CDN) y cargadas bajo demanda: `qrcode-generator@1.4.4` (generar), `html5-qrcode@2.3.8` (escanear) |
 | Fuentes | Google Fonts — Plus Jakarta Sans |
 | Integraciones | WhatsApp (`wa.me`), Instagram, Google Maps embed |
@@ -62,7 +62,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - `movimientos_pelotas`: historial auditable; índice único que permite una sola pelota por reserva.
 - `pagos`: notificaciones de Ficohsa; `transaccion_id` único (idempotencia); `estado` = `confirmada|duplicado|rechazado|monto_insuficiente|referencia_desconocida|conflicto_reembolsar|pago_duplicado_revisar`.
 - Vista `disponibilidad_publica`: `cancha_id`, `fecha`, `hora_inicio`, `hora_fin`, `estado` (`retenido|ocupado`), `reservado_hasta`. No contiene datos personales y excluye retenciones vencidas por timestamp.
-- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Solo `service_role`: `confirmar_pago`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
+- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
 - Errores de las RPC: se lanzan como texto en mayúsculas (`HORARIO_NO_DISPONIBLE`, `LIMITE_RETENCIONES`, …) y `ERROR_MESSAGES` en `app.js` los traduce.
 
 **Modelo de seguridad**:
@@ -88,10 +88,9 @@ Dinks-Club-House/
 ├── supabase/
 │   ├── config.toml                  # verify_jwt=false (las funciones validan por su cuenta)
 │   ├── migrations/20261220000000_reservas_pagos_lealtad.sql
+│   ├── migrations/20261221000000_eliminar_cuenta_rpc.sql  # RPC eliminar_mi_cuenta
 │   └── functions/
-│       ├── _shared/cors.ts          # CORS restringido a ALLOWED_ORIGINS
-│       ├── ficohsa-webhook/index.ts # Verifica la firma y llama a confirmar_pago
-│       └── eliminar-cuenta/index.ts # Valida el JWT, anonimiza y borra auth.users
+│       └── ficohsa-webhook/index.ts # Verifica la firma y llama a confirmar_pago
 ├── assets/vendor/  # qrcode-generator y html5-qrcode (copias fijadas + licencias)
 ├── assets/img/  # Logos y fotos reales del club
 │   ├── logo-dinks.webp       # Logo completo (texto blanco, fondo transparente: solo sobre fondo oscuro; se usa en el footer azul)

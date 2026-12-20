@@ -32,6 +32,9 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
 - [ ] Entra al panel en `https://TU-SITIO/#gestion-nzo96ixucwib` con ese correo y contraseña.
       La dirección está en `ADMIN_CONFIG.ruta` (`config.js`) y no hay ningún enlace
       visible hacia ella. Sin el registro de admin verás "Sin permisos de administrador".
+- [ ] **Eliminar cuenta**: en otra query, pega y ejecuta
+      `supabase/migrations/20261221000000_eliminar_cuenta_rpc.sql`. Debe mostrar
+      `Función eliminar_mi_cuenta lista`.
 - [ ] **Database → Extensions → `pg_cron`**: actívala y vuelve a ejecutar la sección 11
       del SQL. Libera retenciones vencidas cada minuto. Es opcional: la app ya ignora
       retenciones vencidas por su timestamp.
@@ -100,18 +103,10 @@ supabase link --project-ref hivhuspjoewtlroandyp
 supabase functions deploy ficohsa-webhook --no-verify-jwt
 ```
 
-```bash
-supabase functions deploy eliminar-cuenta --no-verify-jwt
-```
-
-Las dos verifican la identidad dentro del código: la firma HMAC en el webhook y el JWT
-del usuario en `eliminar-cuenta`.
+La función verifica la firma HMAC dentro del código: Ficohsa no envía un JWT de
+Supabase. Solo hace falta desplegarla cuando Ficohsa entregue sus datos.
 
 Secretos (Edge Functions → Secrets, o con la CLI). **Nunca** van en el repositorio:
-
-```bash
-supabase secrets set ALLOWED_ORIGINS="https://dinksclubhouse.hn,http://localhost:8080"
-```
 
 ```bash
 supabase secrets set FICOHSA_WEBHOOK_SECRET="secreto-compartido-con-ficohsa"
