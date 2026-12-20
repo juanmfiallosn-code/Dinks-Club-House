@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js";
+} from "./config.js?v=20261220b";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -1305,20 +1305,61 @@ function profileIsOpen() {
   return accountDialog().open && !panel.classList.contains("hidden");
 }
 
+function applyPelotas(pelotas) {
+  if (typeof pelotas !== "number" || pelotas === shownPelotas) return;
+  const antes = shownPelotas;
+  shownPelotas = pelotas;
+  renderLoyalty(pelotas);
+  if (profileIsOpen()) loadMyBookings();
+  if (antes !== null && pelotas > antes) {
+    const n = pelotas - antes;
+    toast(`¡Sumaste ${n} pelota${n > 1 ? "s" : ""}! Ahora tienes ${pelotas}.`, "success");
+  }
+}
+
 async function refreshPelotas() {
-  if (!supabase || !currentSession || document.hidden || !profileIsOpen()) return;
+  if (!supabase || !currentSession || document.hidden) return;
   const { data } = await supabase
     .from("perfiles")
     .select("pelotas")
     .eq("id", currentSession.user.id)
     .maybeSingle();
-  if (!data || data.pelotas === shownPelotas) return;
-  shownPelotas = data.pelotas;
-  renderLoyalty(data.pelotas);
-  loadMyBookings();
+  if (data) applyPelotas(data.pelotas);
 }
 
-setInterval(refreshPelotas, 8000);
+// Realtime: cambios del perfil propio llegan al instante (RLS filtra la fila).
+// Si Realtime no está activo, el sondeo de refreshPelotas lo cubre.
+let perfilChannel = null;
+let perfilChannelUser = null;
+let perfilRealtimeOk = false;
+
+function syncPerfilRealtime(session) {
+  const uid = session?.user?.id || null;
+  if (!supabase?.channel || uid === perfilChannelUser) return;
+  if (perfilChannel) supabase.removeChannel(perfilChannel);
+  perfilChannel = null;
+  perfilRealtimeOk = false;
+  perfilChannelUser = uid;
+  if (!uid) {
+    shownPelotas = null;
+    return;
+  }
+  perfilChannel = supabase
+    .channel(`perfil-${uid}`)
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "perfiles", filter: `id=eq.${uid}` },
+      (payload) => applyPelotas(payload.new?.pelotas)
+    )
+    .subscribe((status) => {
+      perfilRealtimeOk = status === "SUBSCRIBED";
+    });
+  refreshPelotas();
+}
+
+setInterval(() => {
+  if (profileIsOpen() || !perfilRealtimeOk) refreshPelotas();
+}, 8000);
 document.addEventListener("visibilitychange", refreshPelotas);
 
 function refreshProfileIfOpen() {
@@ -1332,6 +1373,7 @@ function refreshProfileIfOpen() {
 async function handleAuthChange(event, session) {
   currentSession = session;
   updateAccountButton();
+  syncPerfilRealtime(session);
 
   if (event === "PASSWORD_RECOVERY") {
     openAccount("new-password");
@@ -2050,6 +2092,7 @@ async function init() {
     } = await supabase.auth.getSession();
     currentSession = session;
     updateAccountButton();
+    syncPerfilRealtime(session);
   }
   handleAuthUrlErrors();
 

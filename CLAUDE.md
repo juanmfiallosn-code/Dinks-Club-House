@@ -89,6 +89,7 @@ Dinks-Club-House/
 │   ├── config.toml                  # verify_jwt=false (las funciones validan por su cuenta)
 │   ├── migrations/20261220000000_reservas_pagos_lealtad.sql
 │   ├── migrations/20261221000000_eliminar_cuenta_rpc.sql  # RPC eliminar_mi_cuenta
+│   ├── migrations/20261222000000_realtime_perfiles.sql    # Realtime de perfiles (pelotas en vivo)
 │   └── functions/
 │       └── ficohsa-webhook/index.ts # Verifica la firma y llama a confirmar_pago
 ├── assets/vendor/  # qrcode-generator y html5-qrcode (copias fijadas + licencias)
@@ -127,7 +128,8 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 - **Pagos tardíos**: si el pago llega después de vencer la retención y otro usuario tomó el horario, la reserva no se confirma y el pago queda como `conflicto_reembolsar`. El reembolso es manual.
 - **Canje en línea**: la cancha gratis solo se canjea en el club (admin); no se puede pagar una reserva web con pelotas.
 - **Sin notificaciones**: no se envía correo ni WhatsApp al confirmar el pago; el usuario lo ve en el modal o en "Mis reservas".
-- **"Tiempo real" por sondeo** (20 s), no con Supabase Realtime.
+- **"Tiempo real" por sondeo** (20 s) en la disponibilidad y el panel admin. Solo las pelotas del usuario usan Supabase Realtime (canal sobre `perfiles`, filtrado por RLS), con sondeo de respaldo cada 8 s.
+- **Caché del navegador**: `index.html` y `app.js` cargan `app.js`, `styles.css` y `config.js` con `?v=AAAAMMDDx`. Cambia ese valor en cada publicación para que los usuarios reciban la versión nueva.
 - **Texto fijo en HTML**: el stat "9am - 10pm" no se hidrata desde `BUSINESS_CONFIG.horario`.
 - **Galería corta**: solo 2 fotos reales; la vista aérea se repite en hero y galería.
 - **Sin tooling**: no hay `package.json`, linter, tests automatizados ni CI/CD; no se ve configuración de despliegue.

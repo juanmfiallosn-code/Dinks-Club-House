@@ -35,6 +35,10 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
 - [ ] **Eliminar cuenta**: en otra query, pega y ejecuta
       `supabase/migrations/20261221000000_eliminar_cuenta_rpc.sql`. Debe mostrar
       `Función eliminar_mi_cuenta lista`.
+- [ ] **Pelotas en vivo**: en otra query, pega y ejecuta
+      `supabase/migrations/20261222000000_realtime_perfiles.sql`. Debe mostrar
+      `Realtime activo para perfiles`. Sin este paso, el saldo igual se actualiza,
+      pero cada 8 segundos y no al instante.
 - [ ] **Database → Extensions → `pg_cron`**: actívala y vuelve a ejecutar la sección 11
       del SQL. Libera retenciones vencidas cada minuto. Es opcional: la app ya ignora
       retenciones vencidas por su timestamp.
