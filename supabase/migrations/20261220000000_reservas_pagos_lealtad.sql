@@ -884,3 +884,13 @@ begin
   raise notice 'Administrador registrado: %', v_correo;
 end;
 $$;
+
+-- Resultado visible (el SQL Editor no muestra los NOTICE): lista las cuentas y
+-- marca cuáles son administradoras. Si tu correo aparece con es_admin = false,
+-- revisa el correo de arriba y vuelve a ejecutar.
+select u.email,
+       u.email_confirmed_at is not null as correo_confirmado,
+       a.usuario_id is not null as es_admin
+  from auth.users u
+  left join public.admins a on a.usuario_id = u.id
+ order by es_admin desc, u.created_at;

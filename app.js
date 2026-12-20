@@ -1426,6 +1426,9 @@ async function syncAdminSession() {
   if (error || !esAdmin) {
     stopScanner();
     document.getElementById("admin-denied-email").textContent = session.user.email || "";
+    document.getElementById("admin-denied-detail").textContent = error
+      ? `No se pudo verificar el rol (${error.code || error.message}). Revisa que la migración SQL se haya ejecutado completa.`
+      : "Esta cuenta inició sesión, pero su correo no está en la tabla admins.";
     showAdminBox("admin-denied-box");
     return;
   }

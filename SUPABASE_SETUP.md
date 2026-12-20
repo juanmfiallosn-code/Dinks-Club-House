@@ -22,11 +22,10 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
 - [ ] **Antes de pulsar Run**, baja hasta la sección **12. REGISTRAR ADMINISTRADOR**
       (al final) y cambia `TU_CORREO_ADMIN@ejemplo.com` por tu correo. Deja las
       comillas simples.
-- [ ] Pulsa **Run**. En la pestaña de resultados verás uno de estos mensajes:
-  - `Administrador registrado: tu@correo.com`: listo.
-  - `No existe ningún usuario con el correo ...`: el correo no coincide con el del
-    paso anterior. Corrígelo y vuelve a ejecutar.
-  - `Administrador NO registrado: cambia el correo...`: olvidaste cambiar el correo.
+- [ ] Pulsa **Run**. Abajo aparece una tabla con todas las cuentas y la columna
+      `es_admin`. Tu correo debe salir con `es_admin = true`. Si sale `false` o no
+      aparece, el correo de la sección 12 no coincide con el de la cuenta: corrígelo
+      y vuelve a ejecutar.
 
   El archivo se puede volver a ejecutar sin perder datos. Para agregar otro
   administrador, repite con otro correo.
