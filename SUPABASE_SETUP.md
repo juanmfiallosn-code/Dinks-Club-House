@@ -29,7 +29,7 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
 
   El archivo se puede volver a ejecutar sin perder datos. Para agregar otro
   administrador, repite con otro correo.
-- [ ] Entra al panel en `https://TU-SITIO/#gestion-nzo96ixucwib` con ese correo y contraseña.
+- [ ] Entra al panel en `https://dinksclubhouse.com/#gestion-nzo96ixucwib` con ese correo y contraseña.
       La dirección está en `ADMIN_CONFIG.ruta` (`config.js`) y no hay ningún enlace
       visible hacia ella. Sin el registro de admin verás "Sin permisos de administrador".
 - [ ] **Eliminar cuenta**: en otra query, pega y ejecuta
@@ -65,12 +65,15 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
   - Contraseña: longitud mínima **8** y requisito de **letras y números**.
   - Si tu plan lo permite, activa **Leaked password protection**.
 - [ ] **Authentication → URL Configuration**:
-  - **Site URL**: la URL pública del sitio, p. ej. `https://dinksclubhouse.hn`.
-  - **Redirect URLs**: agrega la URL pública y `http://localhost:8080` para pruebas.
+  - **Site URL**: `https://dinksclubhouse.com`.
+  - **Redirect URLs**: `https://dinksclubhouse.com/**`, `https://www.dinksclubhouse.com/**`
+    y `http://localhost:8080/**` para pruebas. Borra las direcciones viejas del sitio.
 - [ ] **SMTP propio** (Authentication → Emails → SMTP Settings). El SMTP incluido en
       Supabase solo envía a correos del equipo del proyecto y tiene un límite muy
       bajo. Sin SMTP propio, los clientes no recibirán la verificación ni la
-      recuperación. Sirven Resend, SendGrid, Amazon SES u otro similar.
+      recuperación. Sirven Resend, SendGrid, Amazon SES u otro similar: verifica el
+      dominio `dinksclubhouse.com` en el servicio (registros DNS que te indique) y usa
+      un remitente como `reservas@dinksclubhouse.com`.
 - [ ] **Plantillas de correo** (Authentication → Emails → Templates), en español:
   - *Confirm signup* — asunto: `Confirma tu cuenta en Dinks Club House`.
     Cuerpo: `Hola, confirma tu correo para empezar a reservar: <a href="{{ .ConfirmationURL }}">Confirmar mi cuenta</a>`

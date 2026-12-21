@@ -86,6 +86,7 @@ Dinks-Club-House/
 ├── styles.css   # Estilos, variables CSS en :root, estados de horarios, modales, animaciones
 ├── app.js       # Toda la lógica del frontend (~2000 líneas, dividida en secciones)
 ├── config.js    # Supabase, Ficohsa, proveedores OAuth y datos del negocio
+├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com
 ├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y Ficohsa
 ├── supabase/
 │   ├── config.toml                  # verify_jwt=false (las funciones validan por su cuenta)
@@ -106,6 +107,8 @@ Dinks-Club-House/
 ```
 
 Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
+
+**Dominio**: `https://dinksclubhouse.com` (archivo `CNAME`, GitHub Pages). Panel admin: `https://dinksclubhouse.com/#gestion-nzo96ixucwib`. Las redirecciones de Auth usan `window.location.origin`, así que el código no depende del dominio; el dominio solo se configura en Supabase (Site URL y Redirect URLs) y en las etiquetas `canonical`/`og:` de `index.html`.
 
 **Historial reciente** (todos los commits del 2026-12-01, hechos desde la UI web de GitHub):
 - Creación de `config.js`, `index.html`, `styles.css`, `app.js` (merge del PR #1 desde la rama `second`).

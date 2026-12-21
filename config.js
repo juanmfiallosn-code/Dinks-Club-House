@@ -20,7 +20,7 @@ export const FICOHSA_CONFIG = {
   urlPago: "https://REEMPLAZAR-LINK-DE-PAGO-FICOHSA?referencia={referencia}&monto={monto}"
 };
 
-// Dirección secreta del panel de administrador: https://TU-SITIO/#gestion-nzo96ixucwib
+// Dirección secreta del panel de administrador: https://dinksclubhouse.com/#gestion-nzo96ixucwib
 // No hay ningún enlace visible hacia ella. Cámbiala por otra palabra difícil
 // de adivinar si se filtra. La protección real sigue siendo el login y el rol
 // `admins` verificado en Supabase: esta dirección solo evita que los visitantes
