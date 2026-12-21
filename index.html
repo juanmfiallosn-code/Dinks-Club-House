@@ -25,7 +25,7 @@
   />
   <link rel="icon" type="image/png" href="./assets/img/favicon.png" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261220b" />
+  <link rel="stylesheet" href="./styles.css?v=20261223a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -125,15 +125,15 @@
           </article>
 
           <article class="card stat-card">
-            <span class="stat-number" id="stat-precio">L 1,200</span>
-            <h3>Tarifa por hora</h3>
-            <p>Precio único por hora de alquiler en cualquiera de nuestras canchas.</p>
+            <span class="stat-number" id="stat-precio">Desde L 650</span>
+            <h3>Tarifas por turno</h3>
+            <p id="info-precio">Pádel L 1,100 por 1 h 30 min. Pickleball L 650 por 1 h.</p>
           </article>
 
           <article class="card stat-card">
-            <span class="stat-number">9am - 10pm</span>
-            <h3>Horario continuo</h3>
-            <p id="info-horario">Lunes a domingo, 9:00 a. m. a 10:00 p. m.</p>
+            <span class="stat-number" id="stat-horario">6am - 11:30pm</span>
+            <h3>Horario de atención</h3>
+            <p id="info-horario">Lunes a sábado, 6:00 a. m. a 11:30 p. m. · Domingo, 10:00 a. m. a 9:30 p. m.</p>
           </article>
         </div>
 
@@ -482,6 +482,7 @@
         <p id="hold-status" class="hold-status" role="status"></p>
 
         <div class="modal-actions">
+          <button type="button" id="hold-free-btn" class="btn btn-dark hold-free-btn hidden">Usar mi juego gratis</button>
           <button type="button" id="hold-pay-btn" class="btn btn-primary">Pagar con Ficohsa</button>
           <button type="button" id="hold-cancel-btn" class="btn btn-outline">Liberar horario</button>
         </div>
@@ -725,7 +726,7 @@
       </div>
       <div>
         <strong>Horario</strong>
-        <p id="footer-horario">Lunes a domingo, 9:00 a. m. a 10:00 p. m.</p>
+        <p id="footer-horario">Lunes a sábado, 6:00 a. m. a 11:30 p. m. · Domingo, 10:00 a. m. a 9:30 p. m.</p>
       </div>
       <div>
         <strong>Contacto</strong>
@@ -742,6 +743,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261220b"></script>
+  <script type="module" src="./app.js?v=20261223a"></script>
 </body>
 </html>

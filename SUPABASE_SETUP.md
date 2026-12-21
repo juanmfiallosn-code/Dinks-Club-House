@@ -39,12 +39,19 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
       `supabase/migrations/20261222000000_realtime_perfiles.sql`. Debe mostrar
       `Realtime activo para perfiles`. Sin este paso, el saldo igual se actualiza,
       pero cada 8 segundos y no al instante.
+- [ ] **Precios, horarios y juego gratis**: en otra query, pega y ejecuta
+      `supabase/migrations/20261223000000_precios_horarios_juego_gratis.sql`. Debe
+      mostrar `Precios, horarios y juego gratis listos`. **Ejecútala antes de publicar
+      el sitio nuevo**: sin ella, el servidor rechaza los turnos de pádel de 1 h 30 min.
 - [ ] **Database → Extensions → `pg_cron`**: actívala y vuelve a ejecutar la sección 11
       del SQL. Libera retenciones vencidas cada minuto. Es opcional: la app ya ignora
       retenciones vencidas por su timestamp.
-- [ ] Comprueba la tarifa y la retención en la tabla `ajustes`. Valores por defecto:
-      L 1,200, 5 minutos, máximo 2 retenciones por usuario, 10 pelotas por premio y
-      zona horaria `America/Tegucigalpa`.
+- [ ] Comprueba precios y duración en la tabla `ajustes`: pádel L 1,100 por 90 min
+      (`precio_padel`, `duracion_padel_min`), pickleball L 650 por 60 min
+      (`precio_pickleball`, `duracion_pickleball_min`), 5 minutos de retención, máximo 2
+      retenciones por usuario, 10 pelotas por premio y zona horaria `America/Tegucigalpa`.
+      El horario por día está en la tabla `horarios` (0 = domingo … 6 = sábado).
+      Si cambias algo, cámbialo también en `BUSINESS_CONFIG` de `config.js`.
 - [ ] El **Security Advisor** marcará `disponibilidad_publica` como "Security Definer
       View". Es intencional: la vista solo expone cancha, fecha, horas y estado, sin
       datos personales.
@@ -145,6 +152,8 @@ supabase secrets set FICOHSA_WEBHOOK_SECRET="secreto-compartido-con-ficohsa"
 - [ ] Apartar un horario y ver el contador. En otra ventana, sin sesión, el horario
       aparece "Retenido".
 - [ ] Esperar 5 minutos: el horario vuelve a "Disponible".
+- [ ] Con 10 pelotas o más, apartar un horario y tocar "Usar mi juego gratis": la
+      reserva queda confirmada y se restan 10 pelotas.
 - [ ] "Olvidé mi contraseña": llega el correo y permite crear una contraseña nueva.
 - [ ] Entrar a `#gestion-nzo96ixucwib` con la cuenta admin y escanear el QR del perfil desde un
       teléfono. La cámara solo funciona con HTTPS.

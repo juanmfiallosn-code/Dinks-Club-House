@@ -48,25 +48,40 @@ export const BUSINESS_CONFIG = {
     pickleball: 2
   },
 
-  // Horarios (formato 24 horas para la cuadrícula de disponibilidad)
+  // Horario por día (0 = domingo … 6 = sábado), formato 24 horas "HH:MM".
+  // Debe coincidir con la tabla `horarios` en Supabase.
   horario: {
-    texto: "Lunes a domingo, 9:00 a. m. a 10:00 p. m.",
-    horaApertura: 9,  // 09:00
-    horaCierre: 22,   // 22:00 (último turno de 1 hora inicia a las 21:00)
+    texto: "Lunes a sábado, 6:00 a. m. a 11:30 p. m. · Domingo, 10:00 a. m. a 9:30 p. m.",
+    resumen: "6am - 11:30pm",
+    porDia: {
+      0: { apertura: "10:00", cierre: "21:30" },
+      1: { apertura: "06:00", cierre: "23:30" },
+      2: { apertura: "06:00", cierre: "23:30" },
+      3: { apertura: "06:00", cierre: "23:30" },
+      4: { apertura: "06:00", cierre: "23:30" },
+      5: { apertura: "06:00", cierre: "23:30" },
+      6: { apertura: "06:00", cierre: "23:30" }
+    },
     // Zona horaria del club: define "hoy" y qué horarios ya pasaron.
     // Debe coincidir con `ajustes.zona_horaria` en Supabase.
     zonaHoraria: "America/Tegucigalpa"
   },
 
-  // Precios
+  // Precio y duración de cada turno por deporte. Deben coincidir con
+  // `ajustes.precio_padel`, `precio_pickleball`, `duracion_padel_min` y
+  // `duracion_pickleball_min` en Supabase (el cobro real lo fija el servidor).
   precio: {
-    monto: 1200,
     moneda: "L",
-    texto: "L 1,200 / hora"
+    padel: 1100,
+    pickleball: 650
+  },
+  duracionMinutos: {
+    padel: 90,
+    pickleball: 60
   },
 
-  // Programa de lealtad: 1 pelota por reserva pagada; 10 pelotas = 1 cancha gratis.
-  // Debe coincidir con `ajustes.pelotas_por_premio` en Supabase.
+  // Programa de lealtad: 1 pelota por reserva pagada; 10 pelotas = 1 juego gratis
+  // que el cliente usa al reservar. Debe coincidir con `ajustes.pelotas_por_premio`.
   lealtad: {
     pelotasPorPremio: 10
   },

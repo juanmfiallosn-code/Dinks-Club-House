@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261220b";
+} from "./config.js?v=20261223a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -47,18 +47,65 @@ function clubNow() {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23"
   }).formatToParts(new Date());
   const get = (type) => parts.find((p) => p.type === type).value;
-  return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+  const hour = Number(get("hour"));
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    hour,
+    minutes: hour * 60 + Number(get("minute"))
+  };
 }
 
 function getTodayISO() {
   return clubNow().date;
 }
 
-function formatHour(hourNum) {
-  return `${String(hourNum).padStart(2, "0")}:00`;
+// Minutos desde la medianoche a "HH:MM"
+function minutesToTime(totalMin) {
+  return `${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}`;
+}
+
+// Horario del club para una fecha ISO (0 = domingo … 6 = sábado)
+function scheduleFor(isoDate) {
+  const dow = new Date(`${isoDate}T12:00:00Z`).getUTCDay();
+  const dia = BUSINESS_CONFIG.horario.porDia[dow];
+  return { apertura: timeToMinutes(dia.apertura), cierre: timeToMinutes(dia.cierre) };
+}
+
+// Apertura más temprana y cierre más tarde de la semana (formulario admin)
+function weeklyRange() {
+  const dias = Object.values(BUSINESS_CONFIG.horario.porDia);
+  return {
+    apertura: Math.min(...dias.map((d) => timeToMinutes(d.apertura))),
+    cierre: Math.max(...dias.map((d) => timeToMinutes(d.cierre)))
+  };
+}
+
+function durationFor(tipo) {
+  return BUSINESS_CONFIG.duracionMinutos[tipo === "pickleball" ? "pickleball" : "padel"];
+}
+
+function priceFor(tipo) {
+  return BUSINESS_CONFIG.precio[tipo === "pickleball" ? "pickleball" : "padel"];
+}
+
+function formatDuration(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+// Turnos web de una cancha: empiezan en la apertura y van seguidos.
+// Debe coincidir con la validación de `crear_retencion` en el servidor.
+function slotsFor(tipo, isoDate) {
+  const { apertura, cierre } = scheduleFor(isoDate);
+  const dur = durationFor(tipo);
+  const starts = [];
+  for (let t = apertura; t + dur <= cierre; t += dur) starts.push(t);
+  return starts;
 }
 
 function normalizeTime(timeStr) {
@@ -74,6 +121,10 @@ function timeToMinutes(timeStr) {
 function formatDateReadable(isoDate) {
   const [y, m, d] = isoDate.split("-");
   return `${d}/${m}/${y}`;
+}
+
+function formatPrecioCorto(amount) {
+  return `${BUSINESS_CONFIG.precio.moneda} ${Number(amount).toLocaleString("es-HN")}`;
 }
 
 function formatMoney(amount) {
@@ -155,6 +206,8 @@ const ERROR_MESSAGES = {
   NO_AUTORIZADO: "Tu cuenta no tiene permisos para esta acción.",
   QR_INVALIDO: "Código QR no reconocido.",
   SALDO_INSUFICIENTE: "El cliente no tiene pelotas suficientes para canjear.",
+  PELOTAS_INSUFICIENTES: "Todavía no tienes pelotas suficientes para un juego gratis.",
+  RETENCION_VENCIDA: "El tiempo para confirmar este horario se agotó. Apártalo de nuevo.",
   RESERVA_INVALIDA: "La reserva no es válida para esta acción.",
   USUARIO_INVALIDO: "Usuario no encontrado."
 };
@@ -279,11 +332,15 @@ function hydrateBusinessInfo() {
   document.getElementById("stat-padel").textContent = BUSINESS_CONFIG.canchas.padel;
   document.getElementById("stat-pickleball").textContent =
     BUSINESS_CONFIG.canchas.pickleball;
-  document.getElementById(
-    "stat-precio"
-  ).textContent = `${BUSINESS_CONFIG.precio.moneda} ${BUSINESS_CONFIG.precio.monto.toLocaleString(
-    "es-HN"
+  document.getElementById("stat-precio").textContent = `Desde ${formatPrecioCorto(
+    Math.min(priceFor("padel"), priceFor("pickleball"))
   )}`;
+  document.getElementById("info-precio").textContent = `Pádel ${formatPrecioCorto(
+    priceFor("padel")
+  )} por ${formatDuration(durationFor("padel"))}. Pickleball ${formatPrecioCorto(
+    priceFor("pickleball")
+  )} por ${formatDuration(durationFor("pickleball"))}.`;
+  document.getElementById("stat-horario").textContent = BUSINESS_CONFIG.horario.resumen;
 
   document.getElementById("info-horario").textContent = BUSINESS_CONFIG.horario.texto;
   document.getElementById("footer-horario").textContent = BUSINESS_CONFIG.horario.texto;
@@ -481,28 +538,29 @@ function renderAvailabilityGrid(fecha, occupiedSlots) {
     return;
   }
 
-  const startHour = BUSINESS_CONFIG.horario.horaApertura;
-  const endHour = BUSINESS_CONFIG.horario.horaCierre;
   const key = `${fecha}|${filteredCourts.map((c) => c.id).join(",")}`;
 
   if (key !== gridKey) {
     gridKey = key;
     gridEl.innerHTML = filteredCourts
       .map((court) => {
-        const slots = [];
-        for (let h = startHour; h < endHour; h++) {
-          slots.push(`
-            <button type="button" class="slot-btn" data-court="${court.id}" data-hour="${h}">
-              <span class="slot-time">${formatHour(h)}</span>
+        const dur = durationFor(court.tipo);
+        const slots = slotsFor(court.tipo, fecha).map(
+          (start) => `
+            <button type="button" class="slot-btn" data-court="${court.id}" data-start="${start}">
+              <span class="slot-time">${minutesToTime(start)}</span>
+              <span class="slot-end">a ${minutesToTime(start + dur)}</span>
               <span class="slot-state"></span>
             </button>
-          `);
-        }
+          `
+        );
         return `
           <article class="card court-card">
             <div class="court-card-header">
               <h3>Cancha ${escapeHtml(String(court.numero))} · ${getSportTitle(court.tipo)}</h3>
-              <span class="court-type-tag">${getSportTitle(court.tipo)}</span>
+              <span class="court-type-tag">${formatDuration(dur)} · ${formatPrecioCorto(
+                priceFor(court.tipo)
+              )}</span>
             </div>
             <div class="slots-grid">${slots.join("")}</div>
           </article>
@@ -514,11 +572,11 @@ function renderAvailabilityGrid(fecha, occupiedSlots) {
   const now = clubNow();
   gridEl.querySelectorAll(".slot-btn").forEach((btn) => {
     const courtId = Number(btn.dataset.court);
-    const hour = Number(btn.dataset.hour);
-    const slotStart = hour * 60;
-    const slotEnd = (hour + 1) * 60;
+    const court = courtsCache.find((c) => c.id === courtId);
+    const slotStart = Number(btn.dataset.start);
+    const slotEnd = slotStart + durationFor(court?.tipo);
 
-    // Busca reservas o retenciones que se traslapen con este turno de 1 hora
+    // Busca reservas o retenciones que se traslapen con este turno
     const match = occupiedSlots.find(
       (o) =>
         Number(o.cancha_id) === courtId &&
@@ -527,13 +585,13 @@ function renderAvailabilityGrid(fecha, occupiedSlots) {
     );
 
     let estado = "disponible";
-    if (fecha < now.date || (fecha === now.date && hour <= now.hour)) {
+    if (fecha < now.date || (fecha === now.date && slotStart <= now.minutes)) {
       estado = "pasado";
     } else if (
       holdState &&
       holdState.courtId === courtId &&
       holdState.fecha === fecha &&
-      holdState.hour === hour
+      holdState.start === slotStart
     ) {
       estado = "mio";
     } else if (match) {
@@ -560,7 +618,7 @@ function setSlotState(btn, estado) {
   btn.querySelector(".slot-state").textContent = SLOT_LABELS[estado];
 
   const court = courtsCache.find((c) => c.id === Number(btn.dataset.court));
-  const hora = formatHour(Number(btn.dataset.hour));
+  const hora = minutesToTime(Number(btn.dataset.start));
   btn.setAttribute(
     "aria-label",
     `${courtLabel(court)}, ${hora}: ${SLOT_LABELS[estado]}`
@@ -604,7 +662,7 @@ function setupAvailabilitySection() {
     requestHold({
       courtId: Number(btn.dataset.court),
       fecha: selectedDate(),
-      hour: Number(btn.dataset.hour)
+      start: Number(btn.dataset.start)
     }, btn);
   });
 
@@ -652,7 +710,7 @@ async function requestHold(slot, btn = null) {
   const { data, error } = await supabase.rpc("crear_retencion", {
     p_cancha_id: slot.courtId,
     p_fecha: slot.fecha,
-    p_hora_inicio: formatHour(slot.hour)
+    p_hora_inicio: minutesToTime(slot.start)
   });
 
   if (error || !data || !data.length) {
@@ -666,7 +724,7 @@ async function requestHold(slot, btn = null) {
     codigo: row.codigo,
     courtId: slot.courtId,
     fecha: slot.fecha,
-    hour: slot.hour,
+    start: slot.start,
     monto: Number(row.monto),
     reservadoHasta: row.reservado_hasta,
     ahora: row.ahora
@@ -694,7 +752,7 @@ function startHold(info) {
       codigo: info.codigo,
       courtId: info.courtId,
       fecha: info.fecha,
-      hour: info.hour,
+      start: info.start,
       monto: info.monto,
       totalMs: holdState.totalMs,
       pagoIniciado: holdState.pagoIniciado
@@ -702,14 +760,15 @@ function startHold(info) {
   );
 
   const court = courtsCache.find((c) => c.id === info.courtId);
+  const fin = info.start + durationFor(court?.tipo);
   document.getElementById("hold-summary").textContent = `${courtLabel(court)} · ${formatDateReadable(
     info.fecha
-  )} · ${formatHour(info.hour)}–${formatHour(info.hour + 1)} · ${formatMoney(info.monto)}`;
+  )} · ${minutesToTime(info.start)}–${minutesToTime(fin)} · ${formatMoney(info.monto)}`;
 
   document.getElementById("hold-wa-link").href = buildWhatsAppUrl(
     `Hola, aparté la cancha ${court ? court.numero : ""} de ${getSportLabel(
       court?.tipo
-    )} el ${formatDateReadable(info.fecha)} a las ${formatHour(info.hour)} y quiero pagar por otro método.`
+    )} el ${formatDateReadable(info.fecha)} a las ${minutesToTime(info.start)} y quiero pagar por otro método.`
   );
 
   const payBtn = document.getElementById("hold-pay-btn");
@@ -726,6 +785,8 @@ function startHold(info) {
       : "";
   }
   statusEl.classList.toggle("waiting", holdState.pagoIniciado);
+  updateFreeGameButton();
+  refreshPelotas();
 
   document.getElementById("hold-active").classList.remove("hidden");
   document.getElementById("hold-done").classList.add("hidden");
@@ -758,7 +819,7 @@ function updateCountdown() {
 }
 
 async function checkHoldStatus(expired = false) {
-  if (!holdState || !supabase) return;
+  if (!holdState || !supabase || holdState.canjeando) return;
   const codigo = holdState.codigo;
   const { data, error } = await supabase.rpc("mi_reserva", { p_codigo: codigo });
   if (!holdState || holdState.codigo !== codigo) return;
@@ -796,7 +857,12 @@ function finishHold(resultado) {
   const title = document.getElementById("hold-done-title");
   const text = document.getElementById("hold-done-text");
 
-  if (resultado === "confirmado") {
+  if (resultado === "gratis") {
+    icon.className = "result-icon result-ok";
+    title.textContent = "¡Juego gratis confirmado!";
+    text.textContent = `Usaste ${BUSINESS_CONFIG.lealtad.pelotasPorPremio} pelotas. Te esperamos en la cancha: muestra tu QR al llegar.`;
+    refreshProfileIfOpen();
+  } else if (resultado === "confirmado") {
     icon.className = "result-icon result-ok";
     title.textContent = "¡Reserva confirmada!";
     text.textContent =
@@ -854,6 +920,7 @@ async function cancelHold() {
 async function restoreHold() {
   const saved = JSON.parse(sessionStorage.getItem(HOLD_STORAGE_KEY) || "null");
   if (!saved || !supabase || !currentSession || !UUID_RE.test(saved.codigo || "")) return;
+  if (saved.start == null && saved.hour != null) saved.start = Number(saved.hour) * 60;
 
   const { data, error } = await supabase.rpc("mi_reserva", { p_codigo: saved.codigo });
   const row = data?.[0];
@@ -890,7 +957,38 @@ function updateHoldChip() {
   }
 }
 
+// Juego gratis: con suficientes pelotas, el cliente confirma su horario sin pagar.
+function updateFreeGameButton() {
+  const btn = document.getElementById("hold-free-btn");
+  const meta = BUSINESS_CONFIG.lealtad.pelotasPorPremio;
+  const puede = Boolean(holdState) && typeof shownPelotas === "number" && shownPelotas >= meta;
+  btn.classList.toggle("hidden", !puede);
+  btn.textContent = `Usar mi juego gratis (${meta} pelotas)`;
+}
+
+async function useFreeGame() {
+  if (!holdState) return;
+  const meta = BUSINESS_CONFIG.lealtad.pelotasPorPremio;
+  if (!window.confirm(`¿Usar tu juego gratis? Se descontarán ${meta} pelotas de tu cuenta.`)) return;
+
+  const btn = document.getElementById("hold-free-btn");
+  holdState.canjeando = true;
+  setBusy(btn, true);
+  const { error } = await supabase.rpc("canjear_juego_gratis", { p_codigo: holdState.codigo });
+  setBusy(btn, false);
+  if (!holdState) return;
+  holdState.canjeando = false;
+  if (error) {
+    toast(errorMessage(error, "No se pudo usar el juego gratis."), "error");
+    refreshPelotas();
+    return;
+  }
+  // El aviso de "sumaste pelotas" no aplica: la resta llega por Realtime.
+  finishHold("gratis");
+}
+
 function setupHoldDialog() {
+  document.getElementById("hold-free-btn").addEventListener("click", useFreeGame);
   document.getElementById("hold-pay-btn").addEventListener("click", goToPayment);
   document.getElementById("hold-cancel-btn").addEventListener("click", cancelHold);
 }
@@ -1200,6 +1298,7 @@ async function loadProfile() {
 
   renderLoyalty(perfil?.pelotas || 0);
   shownPelotas = perfil?.pelotas || 0;
+  updateFreeGameButton();
   if (perfil?.qr_token) renderQr(perfil.qr_token);
   loadMyBookings();
 }
@@ -1227,8 +1326,8 @@ function renderLoyalty(pelotas) {
   const faltan = goal - progreso;
   document.getElementById("loyalty-text").textContent =
     premios > 0
-      ? `¡Tienes ${premios} cancha${premios > 1 ? "s" : ""} gratis! Muestra tu QR en recepción para canjearla.`
-      : `Te ${faltan === 1 ? "falta 1 pelota" : `faltan ${faltan} pelotas`} para tu próxima cancha gratis.`;
+      ? `¡Tienes ${premios === 1 ? "un juego gratis" : `${premios} juegos gratis`}! Elige un horario disponible y toca “Usar mi juego gratis”.`
+      : `Te ${faltan === 1 ? "falta 1 pelota" : `faltan ${faltan} pelotas`} para tu próximo juego gratis.`;
 }
 
 async function renderQr(token) {
@@ -1254,7 +1353,7 @@ async function loadMyBookings() {
   const list = document.getElementById("profile-bookings");
   const { data, error } = await supabase
     .from("reservas")
-    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en")
+    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en, pagado_con_pelotas")
     .eq("usuario_id", currentSession.user.id)
     .gte("fecha", getTodayISO())
     .in("estado", ACTIVE_STATES)
@@ -1280,7 +1379,9 @@ async function loadMyBookings() {
       const court = courtsCache.find((c) => c.id === Number(r.cancha_id));
       const tag =
         r.estado === "confirmado"
-          ? `<span class="booking-tag confirmado">${r.pagado_en ? "Pagada" : "Confirmada"}</span>`
+          ? `<span class="booking-tag confirmado">${
+              r.pagado_con_pelotas ? "Juego gratis" : r.pagado_en ? "Pagada" : "Confirmada"
+            }</span>`
           : `<span class="booking-tag retenido">Pendiente de pago</span>`;
       return `
         <div class="mini-booking">
@@ -1310,6 +1411,7 @@ function applyPelotas(pelotas) {
   const antes = shownPelotas;
   shownPelotas = pelotas;
   renderLoyalty(pelotas);
+  updateFreeGameButton();
   if (profileIsOpen()) loadMyBookings();
   if (antes !== null && pelotas > antes) {
     const n = pelotas - antes;
@@ -1431,28 +1533,20 @@ function populateTimeSelects() {
   const startSelect = document.getElementById("booking-start");
   const endSelect = document.getElementById("booking-end");
 
-  const startHour = BUSINESS_CONFIG.horario.horaApertura;
-  const endHour = BUSINESS_CONFIG.horario.horaCierre;
+  const { apertura, cierre } = weeklyRange();
 
   const startOptions = [];
   const endOptions = [];
 
-  for (let h = startHour; h <= endHour; h++) {
-    for (const m of [0, 30]) {
-      if (h === endHour && m > 0) continue;
-      const val = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-      if (h < endHour) {
-        startOptions.push(`<option value="${val}">${val}</option>`);
-      }
-      if (!(h === startHour && m === 0)) {
-        endOptions.push(`<option value="${val}">${val}</option>`);
-      }
-    }
+  for (let t = apertura; t <= cierre; t += 30) {
+    const val = minutesToTime(t);
+    if (t < cierre) startOptions.push(`<option value="${val}">${val}</option>`);
+    if (t > apertura) endOptions.push(`<option value="${val}">${val}</option>`);
   }
 
   startSelect.innerHTML = startOptions.join("");
   endSelect.innerHTML = endOptions.join("");
-  endSelect.value = formatHour(startHour + 1);
+  endSelect.value = minutesToTime(Math.min(apertura + durationFor("padel"), cierre));
 }
 
 function populateCourtSelect() {
@@ -1525,7 +1619,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
   const { data, error } = await supabase
     .from("reservas")
     .select(
-      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, asistencia_en"
+      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en"
     )
     .eq("fecha", filterDate)
     .in("estado", ACTIVE_STATES)
@@ -1568,6 +1662,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
       const extraTags = [
         item.estado === "retenido" ? `<span class="booking-tag retenido">Retenido</span>` : "",
         item.pagado_en ? `<span class="booking-tag confirmado">Pagada en línea</span>` : "",
+        item.pagado_con_pelotas ? `<span class="booking-tag confirmado">Juego gratis</span>` : "",
         item.origen === "web" && !item.pagado_en && item.estado === "confirmado"
           ? `<span class="booking-tag confirmado">Web</span>`
           : "",
@@ -1698,16 +1793,20 @@ function setupAdminPanel() {
 
   filterDate.addEventListener("change", loadAdminBookings);
 
-  // Al cambiar la hora de inicio, propone una hora de fin 1 hora después
-  document.getElementById("booking-start").addEventListener("change", (e) => {
+  // Al cambiar la hora de inicio o la cancha, propone la hora de fin según la
+  // duración del turno de ese deporte (pádel 1 h 30 min, pickleball 1 h).
+  const suggestEnd = () => {
     const endSelect = document.getElementById("booking-end");
-    const startMin = timeToMinutes(e.target.value);
-    if (timeToMinutes(endSelect.value) <= startMin) {
-      const target = Math.min(startMin + 60, BUSINESS_CONFIG.horario.horaCierre * 60);
-      const value = `${String(Math.floor(target / 60)).padStart(2, "0")}:${String(target % 60).padStart(2, "0")}`;
-      if ([...endSelect.options].some((o) => o.value === value)) endSelect.value = value;
-    }
-  });
+    const startMin = timeToMinutes(document.getElementById("booking-start").value);
+    const court = courtsCache.find(
+      (c) => c.id === Number(document.getElementById("booking-court").value)
+    );
+    const target = Math.min(startMin + durationFor(court?.tipo), weeklyRange().cierre);
+    const value = minutesToTime(target);
+    if ([...endSelect.options].some((o) => o.value === value)) endSelect.value = value;
+  };
+  document.getElementById("booking-start").addEventListener("change", suggestEnd);
+  document.getElementById("booking-court").addEventListener("change", suggestEnd);
 
   // Login
   const loginForm = document.getElementById("login-form");
@@ -1885,13 +1984,13 @@ function setupScanner() {
     } else if (action === "canje") {
       if (
         !window.confirm(
-          `¿Canjear 1 cancha gratis? Se restarán ${currentClient.pelotas_por_premio} pelotas.`
+          `¿Canjear 1 juego gratis? Se restarán ${currentClient.pelotas_por_premio} pelotas.`
         )
       )
         return;
       rpc = "admin_canjear_premio";
       params = { p_usuario: currentClient.usuario_id };
-      okMessage = "Cancha gratis canjeada.";
+      okMessage = "Juego gratis canjeado.";
     } else {
       return;
     }
@@ -2016,7 +2115,7 @@ function renderClient(client) {
         <div>
           <strong>Cancha ${Number(r.cancha_numero)} · ${getSportTitle(r.cancha_tipo)}</strong>
           <span class="muted small">${escapeHtml(r.hora_inicio)}–${escapeHtml(r.hora_fin)}${
-        r.pagada ? " · Pagada" : ""
+        r.gratis ? " · Juego gratis" : r.pagada ? " · Pagada" : ""
       }</span>
         </div>
         ${
@@ -2049,7 +2148,7 @@ function renderClient(client) {
           <strong>Pelotas</strong>
           <span><strong>${Number(client.pelotas)}</strong> en total · ${Number(
     client.premios_disponibles
-  )} cancha(s) gratis</span>
+  )} juego(s) gratis</span>
         </div>
         <div class="progress progress-lg">
           <span class="progress-fill" style="transform:scaleX(${progreso / goal})"></span>
@@ -2067,7 +2166,7 @@ function renderClient(client) {
         <button type="button" class="btn btn-outline btn-sm" data-action="pelota">Sumar pelota manual</button>
         <button type="button" class="btn btn-dark btn-sm" data-action="canje" ${
           client.premios_disponibles >= 1 ? "" : "disabled"
-        }>Canjear cancha gratis</button>
+        }>Canjear juego gratis</button>
       </div>
     </div>
   `;
