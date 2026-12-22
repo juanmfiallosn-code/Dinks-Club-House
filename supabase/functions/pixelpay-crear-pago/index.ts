@@ -1,0 +1,200 @@
+// Edge Function: pixelpay-crear-pago
+// Crea el cobro en PixelPay (Hosted Payment) y devuelve el link de pago.
+// El monto sale de la base de datos, nunca del navegador.
+//
+// Secretos (Supabase → Edge Functions → Secrets):
+//   PIXELPAY_MODO        "prueba" (por defecto) o "produccion"
+//   PIXELPAY_ENDPOINT    dominio del comercio, p. ej. https://pixelpay.app
+//   PIXELPAY_KEY_ID      solo en producción
+//   PIXELPAY_SECRET_KEY  solo en producción
+//   PIXELPAY_ZONA        opcional, p. ej. America/Tegucigalpa. Si está, se envía
+//                        el vencimiento del link en esa zona. PixelPay no
+//                        documenta cuál usa: confirmarla antes de activarlo.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { hmac } from "npm:@noble/hashes@1.8.0/hmac";
+import { sha3_512 } from "npm:@noble/hashes@1.8.0/sha3";
+import { bytesToHex, utf8ToBytes } from "npm:@noble/hashes@1.8.0/utils";
+
+const PRUEBA = Deno.env.get("PIXELPAY_MODO") !== "produccion";
+const ENDPOINT = (Deno.env.get("PIXELPAY_ENDPOINT") || "https://pixelpay.app").trim().replace(/\/+$/, "");
+// Las llaves de prueba son públicas (están en la documentación de PixelPay).
+const KEY_ID = PRUEBA ? "1234567890" : Deno.env.get("PIXELPAY_KEY_ID") ?? "";
+const SECRET_KEY = PRUEBA ? "@s4ndb0x-abcd-1234-n1l4-p1x3l" : Deno.env.get("PIXELPAY_SECRET_KEY") ?? "";
+const ZONA = Deno.env.get("PIXELPAY_ZONA") ?? "";
+const MINUTOS_PAGO = 15;
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const SITIO = "https://dinksclubhouse.com";
+const ORIGENES = [SITIO, "https://www.dinksclubhouse.com", "http://localhost:8080"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CODIGOS = ["PAGO_NO_DISPONIBLE", "RESERVA_INVALIDA", "RETENCION_VENCIDA"];
+
+Deno.serve(async (req) => {
+  const origen = req.headers.get("origin") ?? "";
+  const sitio = ORIGENES.includes(origen) ? origen : SITIO;
+  const responder = (status: number, body: unknown) =>
+    new Response(body === null ? null : JSON.stringify(body), {
+      status,
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": sitio,
+        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Vary": "Origin",
+      },
+    });
+
+  if (req.method === "OPTIONS") return responder(204, null);
+  if (req.method !== "POST") return responder(405, { error: "METODO_NO_PERMITIDO" });
+  if (!KEY_ID || !SECRET_KEY || !ENDPOINT.startsWith("https://")) {
+    console.error("Faltan secretos de PixelPay o PIXELPAY_ENDPOINT no empieza con https://");
+    return responder(500, { error: "PAGO_NO_DISPONIBLE" });
+  }
+
+  const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // 1. Quién paga: se valida la sesión, no se confía en el cuerpo.
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: sesion } = await supabase.auth.getUser(token);
+  const usuario = sesion?.user;
+  if (!usuario) return responder(401, { error: "AUTH_REQUERIDA" });
+
+  const cuerpo = await req.json().catch(() => null);
+  const codigo = String(cuerpo?.codigo ?? "").toLowerCase();
+  if (!UUID_RE.test(codigo)) return responder(400, { error: "RESERVA_INVALIDA" });
+
+  const fallo = (error: { message: string }) => {
+    const conocido = CODIGOS.find((c) => error.message.includes(c));
+    if (!conocido) console.error(error);
+    return responder(conocido ? 409 : 500, { error: conocido ?? "ERROR_INTERNO" });
+  };
+
+  // 2. Datos y precio desde la base de datos.
+  const { data: reserva, error: errorDatos } = await supabase.rpc("preparar_pago", {
+    p_codigo: codigo,
+    p_usuario: usuario.id,
+    p_prueba: PRUEBA,
+  });
+  if (errorDatos) return fallo(errorDatos);
+
+  let url: string | null = reserva.pago_url;
+  if (!url) {
+    url = await crearCobro(codigo, reserva, sitio);
+    if (!url) return responder(502, { error: "PASARELA_ERROR" });
+  }
+
+  // 3. Guarda el link y extiende el apartado.
+  const { data: pago, error: errorPago } = await supabase.rpc("registrar_pago_iniciado", {
+    p_codigo: codigo,
+    p_usuario: usuario.id,
+    p_url: url,
+  });
+  if (errorPago) return fallo(errorPago);
+  return responder(200, pago);
+});
+
+type Reserva = {
+  monto: number;
+  tipo: string;
+  cancha: number;
+  fecha: string;
+  hora: string;
+  nombre: string | null;
+  email: string;
+  pago_url: string | null;
+};
+
+async function crearCobro(codigo: string, r: Reserva, sitio: string): Promise<string | null> {
+  const firma = bytesToHex(
+    hmac(sha3_512, utf8ToBytes(SECRET_KEY), utf8ToBytes([KEY_ID, codigo, ENDPOINT].join("|"))),
+  );
+  const monto = Number(r.monto).toFixed(2);
+
+  // PixelPay exige nombre (mín. 3) y apellido (mín. 2) por separado.
+  const [nombre = "", ...resto] = (r.nombre ?? "").trim().split(/\s+/);
+  const apellido = resto.join(" ");
+
+  const deporte = r.tipo === "padel" ? "Padel" : "Pickleball";
+  const detalle = [{
+    code: deporte.toUpperCase(),
+    title: `${deporte} cancha ${r.cancha} - ${r.fecha} ${r.hora}`,
+    price: Number(monto),
+    qty: 1,
+    tax: 0,
+    total: Number(monto),
+  }];
+
+  const campos = new URLSearchParams({
+    _key: KEY_ID,
+    _client_signature: firma,
+    _order_id: codigo,
+    _order_content: btoa(JSON.stringify(detalle)),
+    _amount: monto,
+    _currency: "HNL",
+    _first_name: nombre.length >= 3 ? nombre.slice(0, 120) : "Cliente",
+    _last_name: apellido.length >= 2 ? apellido.slice(0, 120) : "Dinks",
+    _email: r.email,
+    _callback: `${SUPABASE_URL}/functions/v1/pixelpay-webhook`,
+    _complete: `${sitio}/?pago=ok`,
+    _cancel: `${sitio}/?pago=cancelado`,
+    json: "true",
+  });
+  if (ZONA) campos.set("expired_at", vencimiento(ZONA));
+
+  const ruta = PRUEBA ? "sandbox" : "other";
+  try {
+    const res = await fetch(`${ENDPOINT}/api/v2/transaction/hosted/${ruta}`, {
+      method: "POST",
+      headers: {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        // La guía pide la firma en el campo y, en otra página, en este header.
+        "x-client-signature": firma,
+      },
+      body: campos,
+      signal: AbortSignal.timeout(20_000),
+    });
+    const texto = await res.text();
+    let datos: { success?: boolean; url?: string; errors?: unknown; message?: string };
+    try {
+      datos = JSON.parse(texto);
+    } catch {
+      console.error(
+        `PixelPay no respondió JSON (HTTP ${res.status}).`,
+        /just a moment|challenge/i.test(texto)
+          ? "Su protección antibots bloqueó la llamada: pedirle a PixelPay que permita el servidor."
+          : texto.slice(0, 300),
+      );
+      return null;
+    }
+    if (!datos.success || !datos.url || !linkValido(datos.url)) {
+      console.error(`PixelPay rechazó el cobro (HTTP ${res.status})`, JSON.stringify(datos).slice(0, 600));
+      return null;
+    }
+    return datos.url;
+  } catch (err) {
+    console.error("No se pudo conectar con PixelPay", err);
+    return null;
+  }
+}
+
+// Solo se redirige al cliente a PixelPay o al dominio del comercio.
+function linkValido(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" &&
+      (hostname === new URL(ENDPOINT).hostname || /(^|\.)pixelpay\.(app|dev|com)$/.test(hostname));
+  } catch {
+    return false;
+  }
+}
+
+// "yyyy/mm/dd hh:mm" en la zona indicada.
+function vencimiento(zona: string): string {
+  const texto = new Date(Date.now() + MINUTOS_PAGO * 60_000).toLocaleString("sv-SE", { timeZone: zona });
+  return texto.slice(0, 16).replaceAll("-", "/");
+}

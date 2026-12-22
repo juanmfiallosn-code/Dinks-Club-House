@@ -3,10 +3,10 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import {
   SUPABASE_CONFIG,
   BUSINESS_CONFIG,
-  FICOHSA_CONFIG,
+  PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261229a";
+} from "./config.js?v=20261230a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -209,7 +209,9 @@ const ERROR_MESSAGES = {
   PELOTAS_INSUFICIENTES: "Todavía no tienes pelotas suficientes para un juego gratis.",
   RETENCION_VENCIDA: "El tiempo para confirmar este horario se agotó. Apártalo de nuevo.",
   RESERVA_INVALIDA: "La reserva no es válida para esta acción.",
-  USUARIO_INVALIDO: "Usuario no encontrado."
+  USUARIO_INVALIDO: "Usuario no encontrado.",
+  PAGO_NO_DISPONIBLE: "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.",
+  PASARELA_ERROR: "No se pudo abrir el pago. Intenta de nuevo o escríbenos por WhatsApp."
 };
 
 function errorMessage(error, fallback = "Ocurrió un error. Intenta de nuevo.") {
@@ -723,13 +725,38 @@ function setupAvailabilitySection() {
 }
 
 // ======================================================
-// RESERVA EN LÍNEA: RETENCIÓN DE 3 MINUTOS Y PAGO FICOHSA
+// RESERVA EN LÍNEA: RETENCIÓN DE 5 MINUTOS Y PAGO PIXELPAY
 // ======================================================
 const HOLD_STORAGE_KEY = "dinks_retencion";
 
-function isPaymentConfigured() {
-  const url = FICOHSA_CONFIG.urlPago || "";
-  return url.startsWith("https://") && !url.includes("REEMPLAZAR");
+const PAGO_EN_ESPERA = "Estamos confirmando tu pago. Esto puede tardar unos segundos.";
+
+// En modo de prueba solo pagan los administradores. El servidor lo valida igual.
+async function puedePagar() {
+  if (PAGO_CONFIG.modo === "activo") return true;
+  if (PAGO_CONFIG.modo !== "prueba" || !supabase) return false;
+  const { data } = await supabase.rpc("es_admin");
+  return data === true;
+}
+
+async function renderPayButton() {
+  const codigo = holdState?.codigo;
+  const btn = document.getElementById("hold-pay-btn");
+  const statusEl = document.getElementById("hold-status");
+  setBusy(btn, false);
+  btn.disabled = true;
+
+  const activo = await puedePagar();
+  if (!holdState || holdState.codigo !== codigo) return;
+  btn.disabled = !activo || Boolean(holdState.pagado); // ya pagó: espera la confirmación
+  if (!activo) {
+    btn.textContent = "Pago en línea próximamente";
+    statusEl.textContent = "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.";
+  } else {
+    btn.textContent = PAGO_CONFIG.modo === "prueba" ? "Pagar (modo de prueba)" : "Pagar con tarjeta";
+    statusEl.textContent = holdState.pagoIniciado ? PAGO_EN_ESPERA : "";
+  }
+  statusEl.classList.toggle("waiting", activo && holdState.pagoIniciado);
 }
 
 async function requestHold(slot, btn = null) {
@@ -816,20 +843,7 @@ function startHold(info) {
     )} el ${formatDateReadable(info.fecha)} a las ${minutesToTime(info.start)} y quiero pagar por otro método.`
   );
 
-  const payBtn = document.getElementById("hold-pay-btn");
-  const statusEl = document.getElementById("hold-status");
-  if (!isPaymentConfigured()) {
-    payBtn.disabled = true;
-    payBtn.textContent = "Pago en línea próximamente";
-    statusEl.textContent = "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.";
-  } else {
-    payBtn.disabled = false;
-    payBtn.textContent = "Pagar con Ficohsa";
-    statusEl.textContent = holdState.pagoIniciado
-      ? "Esperando la confirmación de Ficohsa…"
-      : "";
-  }
-  statusEl.classList.toggle("waiting", holdState.pagoIniciado);
+  renderPayButton();
   updateFreeGameButton();
   refreshPelotas();
 
@@ -929,24 +943,48 @@ function finishHold(resultado) {
   loadPublicAvailability();
 }
 
-function goToPayment() {
-  if (!holdState || !isPaymentConfigured()) return;
-  const url = FICOHSA_CONFIG.urlPago
-    .replaceAll("{referencia}", encodeURIComponent(holdState.codigo))
-    .replaceAll("{monto}", encodeURIComponent(holdState.monto.toFixed(2)));
+async function goToPayment() {
+  if (!holdState || !supabase) return;
+  const codigo = holdState.codigo;
+  const btn = document.getElementById("hold-pay-btn");
+  setBusy(btn, true);
 
-  holdState.pagoIniciado = true;
+  const { data, error } = await supabase.functions.invoke("pixelpay-crear-pago", {
+    body: { codigo }
+  });
+  if (!holdState || holdState.codigo !== codigo) return;
+
+  if (error || !data?.url?.startsWith("https://")) {
+    setBusy(btn, false);
+    // El código del error viene en el cuerpo de la respuesta.
+    const detalle = await error?.context?.json?.().catch(() => null);
+    toast(errorMessage({ message: detalle?.error }, ERROR_MESSAGES.PASARELA_ERROR), "error");
+    return;
+  }
+
+  // Misma pestaña: al volver, restoreHold() retoma el horario apartado.
   const saved = JSON.parse(sessionStorage.getItem(HOLD_STORAGE_KEY) || "{}");
-  sessionStorage.setItem(HOLD_STORAGE_KEY, JSON.stringify({ ...saved, pagoIniciado: true }));
+  sessionStorage.setItem(
+    HOLD_STORAGE_KEY,
+    JSON.stringify({
+      ...saved,
+      pagoIniciado: true,
+      totalMs: new Date(data.reservado_hasta) - new Date(data.ahora)
+    })
+  );
+  window.location.assign(data.url);
+}
 
-  const statusEl = document.getElementById("hold-status");
-  statusEl.textContent = "Esperando la confirmación de Ficohsa…";
-  statusEl.classList.add("waiting");
-
-  // Nueva pestaña para que el contador siga visible; si el navegador la
-  // bloquea, se redirige en la misma pestaña (la retención se restaura al volver).
-  const win = window.open(url, "_blank", "noopener,noreferrer");
-  if (!win) window.location.assign(url);
+// Lee y limpia ?pago=ok|cancelado, que agrega PixelPay al regresar.
+// Es solo informativo: la reserva la confirma el servidor.
+function takePaymentReturn() {
+  const url = new URL(window.location.href);
+  const resultado = url.searchParams.get("pago");
+  if (!resultado) return null;
+  url.searchParams.delete("pago");
+  url.searchParams.delete("paymentHash");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return resultado;
 }
 
 async function cancelHold() {
@@ -963,8 +1001,14 @@ async function cancelHold() {
 
 // Si el usuario recarga o vuelve de la pasarela, retoma su retención.
 async function restoreHold() {
+  const regreso = takePaymentReturn();
   const saved = JSON.parse(sessionStorage.getItem(HOLD_STORAGE_KEY) || "null");
-  if (!saved || !supabase || !currentSession || !UUID_RE.test(saved.codigo || "")) return;
+  if (!saved || !supabase || !currentSession || !UUID_RE.test(saved.codigo || "")) {
+    if (regreso === "ok") toast("Estamos confirmando tu pago. Tu reserva aparecerá en “Mi cuenta”.");
+    return;
+  }
+  if (regreso === "cancelado") saved.pagoIniciado = false;
+  if (regreso === "ok") saved.pagoIniciado = saved.pagado = true;
   if (saved.start == null && saved.hour != null) saved.start = Number(saved.hour) * 60;
 
   const { data, error } = await supabase.rpc("mi_reserva", { p_codigo: saved.codigo });
@@ -1035,6 +1079,10 @@ async function useFreeGame() {
 function setupHoldDialog() {
   document.getElementById("hold-free-btn").addEventListener("click", useFreeGame);
   document.getElementById("hold-pay-btn").addEventListener("click", goToPayment);
+  // Al volver con el botón "atrás", el navegador puede mostrar la página congelada.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && holdState) renderPayButton();
+  });
   document.getElementById("hold-cancel-btn").addEventListener("click", cancelHold);
 }
 

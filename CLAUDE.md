@@ -9,7 +9,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 **Vista pública** (por defecto):
 - Portada (hero), sección "El Club" con estadísticas (4 canchas de pádel, 2 de pickleball, tarifas por turno y horario por día), ubicación con mapa de Google embebido.
 - **Consulta de disponibilidad**: el visitante elige fecha y deporte (Todas / Pádel / Pickleball) y ve una cuadrícula de turnos por cancha (pádel 1 h 30 min a L 1,100; pickleball 1 h a L 650; los turnos empiezan en la apertura y van seguidos; lunes a sábado 6:00–23:30, domingo 10:00–21:30) con estados `disponible`, `retenido`, `ocupado`, `mio` (apartado por el usuario) y `pasado`. Se actualiza en tiempo real: un trigger en `reservas` envía un aviso Realtime Broadcast al canal público `disponibilidad` (solo fecha y cancha) y la página recarga la cuadrícula. También recarga cuando vence una retención ajena y, de respaldo, cada 20 s. Los botones cambian de estado en su sitio, con animación.
-- **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **5 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón "Pagar con Ficohsa", que abre `FICOHSA_CONFIG.urlPago` con `{referencia}` = `reservas.codigo`. La Edge Function `ficohsa-webhook` confirma el pago con la RPC `confirmar_pago`. Sin link real de Ficohsa, el botón aparece deshabilitado y se ofrece WhatsApp.
+- **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **5 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón de pago. La Edge Function `pixelpay-crear-pago` crea el cobro en PixelPay (Hosted Payment) con el monto de la base de datos, extiende el apartado a **15 minutos** (`ajustes.minutos_pago`, una sola vez) y devuelve el link; el navegador va a PixelPay en la misma pestaña y vuelve con `?pago=ok|cancelado` (solo informativo). `pixelpay-webhook` recibe el aviso, lo verifica y confirma la reserva. `PAGO_CONFIG.modo` en `config.js`: `apagado`, `prueba` (solo administradores) o `activo`.
 - **Cuenta de usuario** (modal "Ingresar / Mi cuenta"): registro con verificación por correo, login con email, Google y Apple, recuperación de contraseña, perfil con pelotas, QR personal, próximas reservas y edición de nombre y teléfono. "Eliminar mi cuenta" llama a la RPC `eliminar_mi_cuenta` (migración `20261221000000_eliminar_cuenta_rpc.sql`), que anonimiza y borra solo la cuenta de quien la llama.
 - **Lealtad**: 1 pelota por reserva pagada (o por asistencia/manual desde admin); 10 pelotas = 1 juego gratis. El cliente lo usa solo: aparta un horario y toca "Usar mi juego gratis" (RPC `canjear_juego_gratis`). El admin también puede canjearlo en el club. Un juego gratis no suma pelota.
 - Galería de fotos, contacto (WhatsApp, Instagram), botón flotante de WhatsApp y pie de página.
@@ -31,7 +31,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Build | Ninguno. No hay `package.json`, bundler, transpilador ni dependencias npm |
 | Backend / BD | [Supabase](https://supabase.com) (PostgreSQL + Auth + API REST/PostgREST) |
 | Cliente Supabase | `@supabase/supabase-js@2` importado desde CDN: `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm` |
-| Edge Functions | Deno + TypeScript en `supabase/functions/` (`ficohsa-webhook`; aún sin desplegar) |
+| Edge Functions | Deno + TypeScript en `supabase/functions/` (`pixelpay-crear-pago`, `pixelpay-webhook`) |
 | Librerías QR | Copiadas en `assets/vendor/` (sin CDN) y cargadas bajo demanda: `qrcode-generator@1.4.4` (generar), `html5-qrcode@2.3.8` (escanear) |
 | Fuentes | Google Fonts — Plus Jakarta Sans |
 | Integraciones | WhatsApp (`wa.me`), Instagram, Google Maps embed |
@@ -39,7 +39,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Idioma de UI y código | Español (variables, comentarios, columnas de BD) |
 
 **Arquitectura**:
-- `config.js` exporta `SUPABASE_CONFIG` (url + clave publicable/anon), `FICOHSA_CONFIG` (link de pago, placeholder), `AUTH_CONFIG` (mostrar/ocultar Google y Apple), `ADMIN_CONFIG` (ruta secreta del panel) y `BUSINESS_CONFIG` (nombre, textos, canchas, `horario.porDia` + `zonaHoraria`, `precio` y `duracionMinutos` por deporte, `lealtad`, dirección, contacto, imágenes). Es la fuente de datos de negocio del frontend. Los valores que el servidor necesita viven en las tablas `ajustes` (precios, duraciones, minutos de retención, meta de pelotas, zona horaria) y `horarios` (apertura y cierre por día), y deben coincidir. Los turnos web se calculan con `slotsFor()` y el servidor los valida igual en `crear_retencion`.
+- `config.js` exporta `SUPABASE_CONFIG` (url + clave publicable/anon), `PAGO_CONFIG` (modo del pago en línea), `AUTH_CONFIG` (mostrar/ocultar Google y Apple), `ADMIN_CONFIG` (ruta secreta del panel) y `BUSINESS_CONFIG` (nombre, textos, canchas, `horario.porDia` + `zonaHoraria`, `precio` y `duracionMinutos` por deporte, `lealtad`, dirección, contacto, imágenes). Es la fuente de datos de negocio del frontend. Los valores que el servidor necesita viven en las tablas `ajustes` (precios, duraciones, minutos de retención, meta de pelotas, zona horaria) y `horarios` (apertura y cierre por día), y deben coincidir. Los turnos web se calculan con `slotsFor()` y el servidor los valida igual en `crear_retencion`.
 - `app.js` es el único módulo de lógica. Flujo de arranque en `init()`:
   1. `hydrateBusinessInfo()` — vuelca `BUSINESS_CONFIG` en el DOM (atributos `data-bind="..."` e IDs específicos).
   2. `fetchCourts()` — carga canchas activas de Supabase (o fallback local) en `courtsCache`.
@@ -64,15 +64,15 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - `perfiles` (1 por usuario de `auth.users`, creado por trigger): `nombre`, `telefono`, `pelotas`, `qr_token` (UUID secreto del QR).
 - `admins` (`usuario_id`): rol de administrador.
 - `movimientos_pelotas`: historial auditable; índice único que permite una sola pelota por reserva.
-- `pagos`: notificaciones de Ficohsa; `transaccion_id` único (idempotencia); `estado` = `confirmada|duplicado|rechazado|monto_insuficiente|referencia_desconocida|conflicto_reembolsar|pago_duplicado_revisar`.
+- `pagos`: notificaciones de PixelPay (`PRUEBA-` al inicio de `transaccion_id` en modo de prueba); `transaccion_id` único (idempotencia); `estado` = `confirmada|duplicado|rechazado|monto_insuficiente|referencia_desconocida|conflicto_reembolsar|pago_duplicado_revisar`.
 - Vista `disponibilidad_publica`: `cancha_id`, `fecha`, `hora_inicio`, `hora_fin`, `estado` (`retenido|ocupado`), `reservado_hasta`. No contiene datos personales y excluye retenciones vencidas por timestamp.
-- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_escanear_qr` (la usa el escáner), `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
+- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_escanear_qr` (la usa el escáner), `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `confirmar_pago_prueba`, `preparar_pago`, `registrar_pago_iniciado`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
 - Errores de las RPC: se lanzan como texto en mayúsculas (`HORARIO_NO_DISPONIBLE`, `LIMITE_RETENCIONES`, …) y `ERROR_MESSAGES` en `app.js` los traduce.
 
 **Modelo de seguridad**:
 - RLS en todas las tablas. La migración borra cualquier política previa y concede permisos mínimos. Los usuarios solo leen sus propias reservas, perfil y movimientos. Solo pueden editar `perfiles.nombre` y `perfiles.telefono` (permiso por columna). Nunca pueden tocar `pelotas`, `qr_token` ni el `estado` de una reserva.
 - Escritura en `reservas`, `canchas` y `ajustes` solo para admin (`es_admin()`). Las retenciones se crean únicamente vía RPC `SECURITY DEFINER`, con validaciones: correo verificado, horario y fecha válidos, límite de retenciones y bloqueo por usuario.
-- Confirmación de pago solo desde la Edge Function, que verifica la firma HMAC-SHA256 y usa la `service_role` key del entorno del servidor. En el frontend solo va la clave publicable.
+- Confirmación de pago solo desde la Edge Function, que verifica `payment_hash`, consulta en producción el estado del cobro a PixelPay y usa la `service_role` key del entorno del servidor. En el frontend solo va la clave publicable.
 
 **Conexión verificada (2026-12-20)** contra `https://hivhuspjoewtlroandyp.supabase.co` con la clave publicable:
 - `canchas` → HTTP 200, 6 canchas activas: IDs 1–4 pádel (números 1–4), IDs 5–6 pickleball (números 1–2).
@@ -87,10 +87,10 @@ Dinks-Club-House/
 ├── index.html   # Vistas pública + admin, modales (retención/pago y cuenta), CSP
 ├── styles.css   # Estilos, variables CSS en :root, estados de horarios, modales, animaciones
 ├── app.js       # Toda la lógica del frontend (~2000 líneas, dividida en secciones)
-├── config.js    # Supabase, Ficohsa, proveedores OAuth y datos del negocio
+├── config.js    # Supabase, modo de pago, proveedores OAuth y datos del negocio
 ├── privacidad.html  # Política de privacidad (enlazada en footer y registro; la pide Google)
 ├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com
-├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y Ficohsa
+├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y PixelPay
 ├── supabase/
 │   ├── config.toml                  # verify_jwt=false (las funciones validan por su cuenta)
 │   ├── migrations/20261220000000_reservas_pagos_lealtad.sql
@@ -98,8 +98,10 @@ Dinks-Club-House/
 │   ├── migrations/20261222000000_realtime_perfiles.sql    # Realtime de perfiles (pelotas en vivo)
 │   ├── migrations/20261223000000_precios_horarios_juego_gratis.sql  # Precio/duración por deporte, horario por día, juego gratis
 │   ├── migrations/20261224000000_escaneo_y_tiempo_real.sql  # admin_escanear_qr y aviso Broadcast de disponibilidad
+│   ├── migrations/20261225000000_pagos_pixelpay.sql  # preparar_pago, registrar_pago_iniciado, confirmar_pago_prueba
 │   └── functions/
-│       └── ficohsa-webhook/index.ts # Verifica la firma y llama a confirmar_pago
+│       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
+│       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva
 ├── assets/vendor/  # qrcode-generator y html5-qrcode (copias fijadas + licencias)
 ├── assets/img/  # Logos y fotos reales del club
 │   ├── logo-dinks.webp       # Logo completo (texto blanco, fondo transparente: solo sobre fondo oscuro; se usa en el footer azul)
@@ -133,7 +135,8 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 - **Edge Functions**: pasan `deno check`; la verificación de firma del webhook se probó en local.
 
 ### Incompletos, pendientes o con riesgos
-- **Ficohsa sin definir**: link de pago, formato del webhook y método de firma son supuestos configurables (`SUPABASE_SETUP.md` §4). Falta probar contra Ficohsa real.
+- **PixelPay en modo de prueba**: probado solo contra un PixelPay simulado según `docs.pixelpay.com` (su sitio responde con un reto antibots de Cloudflare a algunas IP de servidores; si bloquea a Supabase, PixelPay debe permitirlo). Falta probar el sandbox real y las llaves de producción. Sin confirmar: zona horaria de `expired_at` (por eso `PIXELPAY_ZONA` es opcional). La anulación por API solo sirve el mismo día.
+- **Las llaves de prueba de PixelPay son públicas**: por eso el modo de prueba solo confirma reservas de administradores, validado en SQL (`confirmar_pago_prueba`). No quitar esa validación.
 - **Pasos manuales pendientes**: ejecutar la migración, registrar el admin, activar el registro y SMTP propio, configurar Google y Apple y desplegar las funciones (ver `SUPABASE_SETUP.md`). **El frontend nuevo falla al leer la disponibilidad si se publica antes de ejecutar la migración.**
 - **Pagos tardíos**: si el pago llega después de vencer la retención y otro usuario tomó el horario, la reserva no se confirma y el pago queda como `conflicto_reembolsar`. El reembolso es manual.
 - **Turnos sueltos al cierre**: como los turnos van seguidos desde la apertura, el final del día queda sin turno web (pádel 22:30–23:30 de lunes a sábado y 20:30–21:30 el domingo; pickleball 23:00–23:30 y 21:00–21:30). El admin puede reservarlos a mano.

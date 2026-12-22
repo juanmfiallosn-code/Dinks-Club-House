@@ -1,5 +1,8 @@
 # Configuración de Edge Functions para `supabase functions deploy`.
-# ficohsa-webhook verifica la firma HMAC dentro del código: Ficohsa no envía
-# un JWT de Supabase.
-[functions.ficohsa-webhook]
+# verify_jwt = false: cada función valida por su cuenta. pixelpay-crear-pago
+# revisa la sesión del usuario; pixelpay-webhook, el payment_hash de PixelPay.
+[functions.pixelpay-crear-pago]
+verify_jwt = false
+
+[functions.pixelpay-webhook]
 verify_jwt = false

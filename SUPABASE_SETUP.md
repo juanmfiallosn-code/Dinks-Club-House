@@ -125,40 +125,38 @@ supabase link --project-ref hivhuspjoewtlroandyp
 ```
 
 ```bash
-supabase functions deploy ficohsa-webhook --no-verify-jwt
+supabase functions deploy pixelpay-crear-pago pixelpay-webhook
 ```
 
-La función verifica la firma HMAC dentro del código: Ficohsa no envía un JWT de
-Supabase. Solo hace falta desplegarla cuando Ficohsa entregue sus datos.
-
-Secretos (Edge Functions → Secrets, o con la CLI). **Nunca** van en el repositorio:
-
-```bash
-supabase secrets set FICOHSA_WEBHOOK_SECRET="secreto-compartido-con-ficohsa"
-```
+Desde el dashboard: Edge Functions → Deploy a new function → Via Editor, con esos
+nombres exactos y el código de `supabase/functions/<nombre>/index.ts`. Después, en
+los detalles de **cada una**, apaga **Verify JWT**: las funciones validan por su cuenta
+y PixelPay no envía un JWT de Supabase.
 
 `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` las inyecta Supabase automáticamente.
 
-## 4. Ficohsa
+## 4. PixelPay (Ficohsa)
 
-- [ ] Pide a Ficohsa:
-  1. El **link de pago** y si acepta parámetros (referencia y monto).
-  2. Cómo notifica el pago (webhook) y **cómo lo firma**.
-  3. Los **nombres de los campos** (referencia, id de transacción, estado, monto) y
-     qué valor significa "aprobado".
-  4. Que devuelva en la notificación la **referencia** que enviamos (el `codigo` UUID
-     de la reserva).
-- [ ] Dales la URL del webhook:
-      `https://hivhuspjoewtlroandyp.supabase.co/functions/v1/ficohsa-webhook`
-- [ ] Ajusta los secretos según su formato, sin tocar código:
-      `FICOHSA_SIGNATURE_HEADER`, `FICOHSA_CAMPO_REFERENCIA`,
-      `FICOHSA_CAMPO_TRANSACCION`, `FICOHSA_CAMPO_ESTADO`, `FICOHSA_CAMPO_MONTO` y
-      `FICOHSA_ESTADOS_APROBADOS`. Si la firma no es HMAC-SHA256 en hex, hay que
-      adaptar `hmacSha256Hex` en `supabase/functions/ficohsa-webhook/index.ts`.
-- [ ] En `config.js`, reemplaza `FICOHSA_CONFIG.urlPago`. Mientras contenga
-      `REEMPLAZAR`, el botón de pago aparece deshabilitado y se ofrece WhatsApp.
-- [ ] Revisa a diario la tabla `pagos`. Los estados `conflicto_reembolsar` y
-      `pago_duplicado_revisar` requieren acción manual (reembolso o reubicación).
+**Modo de prueba** (sin cobros, solo administradores). No necesita secretos:
+
+- [ ] Ejecuta `supabase/migrations/20261225000000_pagos_pixelpay.sql`.
+- [ ] Despliega las dos funciones (sección 3).
+- [ ] Con tu cuenta de administrador, aparta un horario y toca "Pagar (modo de prueba)".
+
+**Producción**:
+
+- [ ] En PixelPay → Preferencias → Opciones del API, copia Endpoint, Key ID y Secret Key.
+- [ ] En Supabase → Edge Functions → Secrets, crea:
+      `PIXELPAY_ENDPOINT` (con `https://`), `PIXELPAY_KEY_ID`, `PIXELPAY_SECRET_KEY` y,
+      al final, `PIXELPAY_MODO` = `produccion`. La Secret Key **nunca** va en el repositorio.
+- [ ] En `config.js`, cambia `PAGO_CONFIG.modo` a `"activo"`.
+- [ ] Haz un cobro real pequeño y anúlalo el mismo día desde PixelPay.
+- [ ] Revisa a diario la tabla `pagos` y compárala con el panel de PixelPay. Los estados
+      `conflicto_reembolsar`, `pago_duplicado_revisar` y `monto_insuficiente` requieren
+      acción manual. Un pago que no se pudo verificar solo queda en los logs de
+      `pixelpay-webhook`.
+
+Si el pago no abre, revisa Edge Functions → `pixelpay-crear-pago` → Logs.
 
 ## 5. Prueba final
 
@@ -171,5 +169,5 @@ supabase secrets set FICOHSA_WEBHOOK_SECRET="secreto-compartido-con-ficohsa"
 - [ ] "Olvidé mi contraseña": llega el correo y permite crear una contraseña nueva.
 - [ ] Entrar a `#gestion-nzo96ixucwib` con la cuenta admin y escanear el QR del perfil desde un
       teléfono. La cámara solo funciona con HTTPS.
-- [ ] Simular un pago firmado contra el webhook. La reserva pasa a "Ocupado" y el
+- [ ] Pagar en modo de prueba con la cuenta admin. La reserva pasa a "Ocupado" y el
       usuario suma 1 pelota.

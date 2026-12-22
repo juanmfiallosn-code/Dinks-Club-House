@@ -7,17 +7,13 @@ export const SUPABASE_CONFIG = {
   anonKey: "sb_publishable_BNJ2ike47bqc5cCeKXgHmw_XZNz2hGj"
 };
 
-// Pasarela de pago Ficohsa.
-// Reemplaza `urlPago` por el link real cuando Ficohsa lo entregue. Mientras
-// contenga "REEMPLAZAR", el botón de pago se muestra deshabilitado.
-// Marcadores opcionales que la app sustituye antes de redirigir:
-//   {referencia} -> código único de la reserva (UUID). Ficohsa debe devolverlo
-//                   en el webhook para confirmar el pago.
-//   {monto}      -> monto a cobrar (ej. 1200.00)
-// Los secretos de Ficohsa NUNCA van aquí: solo en las variables de entorno de
-// la Edge Function `ficohsa-webhook`.
-export const FICOHSA_CONFIG = {
-  urlPago: "https://REEMPLAZAR-LINK-DE-PAGO-FICOHSA?referencia={referencia}&monto={monto}"
+// Pago en línea con PixelPay (Ficohsa).
+//   "apagado": el botón aparece deshabilitado y se ofrece WhatsApp.
+//   "prueba":  solo los administradores pueden pagar, sin cobros reales.
+//   "activo":  todos pueden pagar. Requiere PIXELPAY_MODO=produccion en Supabase.
+// Las llaves de PixelPay NUNCA van aquí: solo en Supabase → Edge Functions → Secrets.
+export const PAGO_CONFIG = {
+  modo: "prueba"
 };
 
 // Dirección secreta del panel de administrador: https://dinksclubhouse.com/#gestion-nzo96ixucwib
