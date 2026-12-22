@@ -997,13 +997,26 @@ async function goToPayment(mitad) {
   const { data, error } = await supabase.functions.invoke("pixelpay-crear-pago", {
     body: { codigo, mitad }
   });
+
+  // Seguro: no mandar a pagar el total a quien eligió la mitad, por ejemplo si
+  // la función desplegada es una versión anterior.
+  let opcionCorrecta = true;
+  if (mitad && !error) {
+    const { data: fila } = await supabase
+      .from("reservas")
+      .select("pago_mitad")
+      .eq("codigo", codigo)
+      .maybeSingle();
+    opcionCorrecta = fila?.pago_mitad === true;
+  }
+
   const liberar = () => {
     setBusy(btn, false);
     otro.disabled = false;
   };
   if (!holdState || holdState.codigo !== codigo) return liberar();
 
-  if (error || !data?.url?.startsWith("https://")) {
+  if (error || !opcionCorrecta || !data?.url?.startsWith("https://")) {
     liberar();
     showHalfWarning(false);
     // El código del error viene en el cuerpo de la respuesta.
