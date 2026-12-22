@@ -1732,8 +1732,44 @@ html:has(#hold-dialog[open]) .hold-chip {
   }
 }
 
-@media (min-width: 1060px) {
+/* Disponibilidad en PC: una cancha por fila, nombre a la izquierda y turnos
+   en 6 columnas. En teléfono se mantiene la tarjeta con turnos en 2 columnas. */
+@media (min-width: 860px) {
   .courts-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .court-card {
+    display: grid;
+    grid-template-columns: minmax(180px, 260px) 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .court-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 10px;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .court-card-header h3 {
+    font-size: 1.15rem;
+  }
+
+  .slots-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .slot-btn {
+    padding: 7px 6px;
+  }
+
+  .slot-end {
+    display: none;
   }
 }
