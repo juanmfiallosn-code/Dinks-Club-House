@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261231b";
+} from "./config.js?v=20261231c";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE

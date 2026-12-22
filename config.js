@@ -15,7 +15,7 @@ export const SUPABASE_CONFIG = {
 //              PIXELPAY_MODO=produccion en Supabase.
 // Las llaves de PixelPay NUNCA van aquí: solo en Supabase → Edge Functions → Secrets.
 export const PAGO_CONFIG = {
-  modo: "piloto"
+  modo: "activo"
 };
 
 // Dirección secreta del panel de administrador: https://dinksclubhouse.com/#gestion-nzo96ixucwib
