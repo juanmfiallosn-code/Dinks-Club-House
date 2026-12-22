@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261227a";
+} from "./config.js?v=20261228a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -1061,7 +1061,9 @@ function showPanel(name) {
 
 // Botón oficial de Google (Google Identity Services). El acceso se abre desde
 // este sitio, así Google muestra el dominio del club y no el de Supabase.
-// Si no se puede cargar, queda visible el botón con redirección.
+// El botón de Google apenas permite cambiar su aspecto, así que se coloca
+// transparente sobre el nuestro: se ve nuestro diseño y Google recibe el toque.
+// Si no se puede cargar, el toque llega al nuestro, que usa la redirección.
 let googleBtnState = "pendiente"; // pendiente | cargando | listo
 
 async function renderGoogleButton() {
@@ -1104,15 +1106,16 @@ async function renderGoogleButton() {
     const ancho = box.clientWidth || fallback.clientWidth || 320;
     window.google.accounts.id.renderButton(box, {
       type: "standard",
-      theme: "filled_black",
       size: "large",
       text: "continue_with",
-      shape: "pill",
+      shape: "rectangular",
       logo_alignment: "center",
       locale: "es-419",
       width: Math.min(400, Math.max(200, Math.floor(ancho)))
     });
-    fallback.classList.add("hidden");
+    // El lector de pantalla y el teclado usan solo el botón de Google.
+    fallback.tabIndex = -1;
+    fallback.setAttribute("aria-hidden", "true");
     googleBtnState = "listo";
   } catch (err) {
     console.error(err);

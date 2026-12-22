@@ -1361,14 +1361,58 @@ html:has(dialog[open]) {
   gap: 10px;
 }
 
-.google-btn {
-  display: flex;
-  justify-content: center;
-  min-height: 44px;
+.google-wrap {
+  position: relative;
+  border-radius: 999px;
+  overflow: hidden;
+  isolation: isolate;
 }
 
 .btn-google {
+  min-height: 56px;
+  gap: 12px;
   border-radius: 999px;
+  font-size: 1.05rem;
+  transition: background-color 0.2s ease;
+}
+
+.google-wrap:hover .btn-google {
+  background-color: #263145;
+}
+
+.google-wrap:focus-within .btn-google {
+  box-shadow: inset 0 0 0 3px var(--lime);
+}
+
+.google-g {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.btn-google .google-g svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Botón real de Google: transparente y ampliado para cubrir todo el nuestro */
+.google-btn {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0.001;
+  transform: scale(1.15, 1.5);
+  /* Si queda un borde sin cubrir (al girar el teléfono), responde el nuestro */
+  pointer-events: none;
+}
+
+.google-btn > * {
+  pointer-events: auto;
 }
 
 .google-btn.hidden {
