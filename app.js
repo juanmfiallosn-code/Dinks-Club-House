@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261224a";
+} from "./config.js?v=20261224b";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -504,7 +504,7 @@ async function loadPublicAvailability() {
     // SOLO consulta la vista pública sin datos personales de clientes
     const { data, error } = await supabase
       .from("disponibilidad_publica")
-      .select("cancha_id, fecha, hora_inicio, hora_fin, estado")
+      .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta")
       .eq("fecha", fecha);
 
     if (requestId !== availabilityRequest) return; // llegó una respuesta más nueva
@@ -517,10 +517,54 @@ async function loadPublicAvailability() {
     } else {
       statusEl.classList.add("hidden");
       occupiedSlots = data || [];
+      scheduleHoldExpiryRefresh(occupiedSlots);
     }
   }
 
   renderAvailabilityGrid(fecha, occupiedSlots);
+}
+
+// Cuando vence la retención de otro usuario, el horario se libera solo: se
+// recarga en ese momento sin esperar el siguiente sondeo.
+let expiryTimer = null;
+function scheduleHoldExpiryRefresh(slots) {
+  clearTimeout(expiryTimer);
+  const ahora = Date.now();
+  const proximos = slots
+    .filter((o) => o.estado === "retenido" && o.reservado_hasta)
+    .map((o) => new Date(o.reservado_hasta).getTime())
+    .filter((t) => t > ahora);
+  if (!proximos.length) return;
+  const espera = Math.min(Math.min(...proximos) - ahora + 1500, 2147483000);
+  expiryTimer = setTimeout(() => {
+    if (!document.hidden && !isAdminRoute()) loadPublicAvailability();
+  }, espera);
+}
+
+// Tiempo real: cada cambio en `reservas` llega como aviso Broadcast con solo la
+// fecha y la cancha (sin datos personales). Se recarga lo que esté a la vista.
+// Si Realtime no conecta, el sondeo de 20 s sigue funcionando.
+let disponibilidadTimer = null;
+function setupAvailabilityRealtime() {
+  if (!supabase?.channel) return;
+  supabase
+    .channel("disponibilidad")
+    .on("broadcast", { event: "cambio" }, (msg) => {
+      const fecha = msg?.payload?.fecha;
+      clearTimeout(disponibilidadTimer);
+      disponibilidadTimer = setTimeout(() => {
+        if (document.hidden) return;
+        if (isAdminRoute()) {
+          const filtro = document.getElementById("admin-filter-date")?.value;
+          if (adminDashboardVisible() && (!fecha || fecha === filtro)) {
+            loadAdminBookings({ silencioso: true });
+          }
+        } else if (!fecha || fecha === selectedDate()) {
+          loadPublicAvailability();
+        }
+      }, 250);
+    })
+    .subscribe();
 }
 
 // Construye la cuadrícula una vez por fecha/filtro; después solo actualiza el
@@ -674,6 +718,7 @@ function setupAvailabilitySection() {
     if (!document.hidden && !isAdminRoute()) loadPublicAvailability();
   });
 
+  setupAvailabilityRealtime();
   loadPublicAvailability();
 }
 
@@ -1045,6 +1090,7 @@ function switchAuthTab(tab) {
 
 function updateAccountButton() {
   document.getElementById("account-btn-label").textContent = currentSession ? "Mi cuenta" : "Ingresar";
+  document.getElementById("account-btn").classList.toggle("is-guest", !currentSession);
 }
 
 function setupAccount() {
@@ -2091,15 +2137,37 @@ async function processQrCode(text) {
     return;
   }
 
+  // El servidor marca la asistencia o suma la pelota de visita (máximo una
+  // por día), así que escanear dos veces no suma pelotas de más.
   scanBusy = true;
-  const { data, error } = await supabase.rpc("admin_buscar_por_qr", { p_token: token });
+  const { data, error } = await supabase.rpc("admin_escanear_qr", { p_token: token });
   scanBusy = false;
-  if (error) {
+  if (error || !data) {
     showMessage(status, errorMessage(error, "No se pudo leer el código."));
     return;
   }
   document.getElementById("scan-manual-input").value = "";
   renderClient(data);
+  toast(scanResultMessage(data), data.pelota_sumada ? "success" : "info");
+  loadAdminBookings({ silencioso: true });
+}
+
+function scanResultMessage(data) {
+  const nombre = data.nombre || data.email || "Cliente";
+  switch (data.accion) {
+    case "asistencia":
+      return data.pelota_sumada
+        ? `Asistencia registrada. +1 pelota para ${nombre}.`
+        : `Asistencia registrada. La pelota de esta reserva ya se había sumado al pagar.`;
+    case "asistencia_gratis":
+      return `Asistencia registrada. Es un juego gratis: no suma pelota.`;
+    case "visita":
+      return `+1 pelota para ${nombre}.`;
+    case "ya_sumada_hoy":
+      return `${nombre} ya sumó su pelota de hoy.`;
+    default:
+      return "Cliente encontrado.";
+  }
 }
 
 function renderClient(client) {

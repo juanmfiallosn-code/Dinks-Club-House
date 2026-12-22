@@ -8,7 +8,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 
 **Vista pública** (por defecto):
 - Portada (hero), sección "El Club" con estadísticas (4 canchas de pádel, 2 de pickleball, tarifas por turno y horario por día), ubicación con mapa de Google embebido.
-- **Consulta de disponibilidad**: el visitante elige fecha y deporte (Todas / Pádel / Pickleball) y ve una cuadrícula de turnos por cancha (pádel 1 h 30 min a L 1,100; pickleball 1 h a L 650; los turnos empiezan en la apertura y van seguidos; lunes a sábado 6:00–23:30, domingo 10:00–21:30) con estados `disponible`, `retenido`, `ocupado`, `mio` (apartado por el usuario) y `pasado`. Se refresca cada 20 s y los botones cambian de estado en su sitio, con animación.
+- **Consulta de disponibilidad**: el visitante elige fecha y deporte (Todas / Pádel / Pickleball) y ve una cuadrícula de turnos por cancha (pádel 1 h 30 min a L 1,100; pickleball 1 h a L 650; los turnos empiezan en la apertura y van seguidos; lunes a sábado 6:00–23:30, domingo 10:00–21:30) con estados `disponible`, `retenido`, `ocupado`, `mio` (apartado por el usuario) y `pasado`. Se actualiza en tiempo real: un trigger en `reservas` envía un aviso Realtime Broadcast al canal público `disponibilidad` (solo fecha y cancha) y la página recarga la cuadrícula. También recarga cuando vence una retención ajena y, de respaldo, cada 20 s. Los botones cambian de estado en su sitio, con animación.
 - **Reserva en línea**: al tocar un turno libre (con sesión iniciada y correo verificado) la RPC `crear_retencion` lo aparta **5 minutos** (`estado='retenido'`, `reservado_hasta`). Un modal muestra el contador y el botón "Pagar con Ficohsa", que abre `FICOHSA_CONFIG.urlPago` con `{referencia}` = `reservas.codigo`. La Edge Function `ficohsa-webhook` confirma el pago con la RPC `confirmar_pago`. Sin link real de Ficohsa, el botón aparece deshabilitado y se ofrece WhatsApp.
 - **Cuenta de usuario** (modal "Ingresar / Mi cuenta"): registro con verificación por correo, login con email, Google y Apple, recuperación de contraseña, perfil con pelotas, QR personal, próximas reservas y edición de nombre y teléfono. "Eliminar mi cuenta" llama a la RPC `eliminar_mi_cuenta` (migración `20261221000000_eliminar_cuenta_rpc.sql`), que anonimiza y borra solo la cuenta de quien la llama.
 - **Lealtad**: 1 pelota por reserva pagada (o por asistencia/manual desde admin); 10 pelotas = 1 juego gratis. El cliente lo usa solo: aparta un horario y toca "Usar mi juego gratis" (RPC `canjear_juego_gratis`). El admin también puede canjearlo en el club. Un juego gratis no suma pelota.
@@ -16,7 +16,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 
 **Panel de administrador** (ruta hash secreta `#gestion-nzo96ixucwib`, definida en `ADMIN_CONFIG.ruta` de `config.js`; no hay enlaces visibles. `#admin` muestra el sitio público. La ruta solo oculta el panel: la protección real es el login más el rol `admins`):
 - Login con correo/contraseña vía Supabase Auth. El rol se verifica en el servidor con la RPC `es_admin()` (tabla `admins`). Una cuenta sin rol ve "Sin permisos de administrador", y RLS rechaza cualquier acción suya.
-- **Escáner QR** (`html5-qrcode`, cámara; requiere HTTPS) o código manual: muestra cliente, pelotas y reservas de hoy, y permite marcar asistencia (suma la pelota de esa reserva una sola vez), sumar una pelota manual y canjear un juego gratis (resta 10 pelotas de forma atómica).
+- **Escáner QR** (`html5-qrcode`, cámara; requiere HTTPS) o código manual. Al escanear, la RPC `admin_escanear_qr` suma la pelota sola: si el cliente tiene una reserva confirmada hoy sin asistencia, marca la asistencia y suma la pelota de esa reserva (no suma otra si ya la sumó al pagar en línea; un juego gratis no suma); si no tiene reserva, suma 1 pelota de visita (motivo `escaneo`), máximo una por día. Muestra cliente, pelotas y reservas de hoy, y permite además sumar una pelota manual y canjear un juego gratis (resta 10 pelotas de forma atómica).
 - CRUD de registros en la tabla `reservas`: crear, editar y eliminar **reservas de clientes** o **bloqueos** (mantenimiento/torneo), con cancha, fecha, hora inicio/fin (intervalos de 30 min), nombre y teléfono opcionales.
 - Listado de registros filtrado por fecha.
 - Validación de traslapes en cliente (`hasClientOverlap`) y manejo del error de PostgreSQL `23P01` (restricción `EXCLUDE` llamada `sin_traslapes`) en servidor.
@@ -64,7 +64,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - `movimientos_pelotas`: historial auditable; índice único que permite una sola pelota por reserva.
 - `pagos`: notificaciones de Ficohsa; `transaccion_id` único (idempotencia); `estado` = `confirmada|duplicado|rechazado|monto_insuficiente|referencia_desconocida|conflicto_reembolsar|pago_duplicado_revisar`.
 - Vista `disponibilidad_publica`: `cancha_id`, `fecha`, `hora_inicio`, `hora_fin`, `estado` (`retenido|ocupado`), `reservado_hasta`. No contiene datos personales y excluye retenciones vencidas por timestamp.
-- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
+- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_escanear_qr` (la usa el escáner), `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
 - Errores de las RPC: se lanzan como texto en mayúsculas (`HORARIO_NO_DISPONIBLE`, `LIMITE_RETENCIONES`, …) y `ERROR_MESSAGES` en `app.js` los traduce.
 
 **Modelo de seguridad**:
@@ -94,6 +94,7 @@ Dinks-Club-House/
 │   ├── migrations/20261221000000_eliminar_cuenta_rpc.sql  # RPC eliminar_mi_cuenta
 │   ├── migrations/20261222000000_realtime_perfiles.sql    # Realtime de perfiles (pelotas en vivo)
 │   ├── migrations/20261223000000_precios_horarios_juego_gratis.sql  # Precio/duración por deporte, horario por día, juego gratis
+│   ├── migrations/20261224000000_escaneo_y_tiempo_real.sql  # admin_escanear_qr y aviso Broadcast de disponibilidad
 │   └── functions/
 │       └── ficohsa-webhook/index.ts # Verifica la firma y llama a confirmar_pago
 ├── assets/vendor/  # qrcode-generator y html5-qrcode (copias fijadas + licencias)
@@ -134,7 +135,7 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 - **Pagos tardíos**: si el pago llega después de vencer la retención y otro usuario tomó el horario, la reserva no se confirma y el pago queda como `conflicto_reembolsar`. El reembolso es manual.
 - **Turnos sueltos al cierre**: como los turnos van seguidos desde la apertura, el final del día queda sin turno web (pádel 22:30–23:30 de lunes a sábado y 20:30–21:30 el domingo; pickleball 23:00–23:30 y 21:00–21:30). El admin puede reservarlos a mano.
 - **Sin notificaciones**: no se envía correo ni WhatsApp al confirmar el pago; el usuario lo ve en el modal o en "Mis reservas".
-- **"Tiempo real" por sondeo** (20 s) en la disponibilidad y el panel admin. Solo las pelotas del usuario usan Supabase Realtime (canal sobre `perfiles`, filtrado por RLS), con sondeo de respaldo cada 8 s.
+- **Tiempo real**: disponibilidad y panel admin con Realtime Broadcast (canal público `disponibilidad`, requiere que Realtime permita canales públicos) y sondeo de respaldo cada 20 s. Pelotas del usuario con Realtime sobre `perfiles` (filtrado por RLS) y sondeo de respaldo cada 8 s.
 - **Caché del navegador**: `index.html` y `app.js` cargan `app.js`, `styles.css` y `config.js` con `?v=AAAAMMDDx`. Cambia ese valor en cada publicación para que los usuarios reciban la versión nueva.
 - **Galería corta**: solo 2 fotos reales; la vista aérea se repite en hero y galería.
 - **Sin tooling**: no hay `package.json`, linter, tests automatizados ni CI/CD; no se ve configuración de despliegue.

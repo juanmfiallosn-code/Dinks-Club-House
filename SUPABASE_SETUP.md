@@ -43,6 +43,12 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
       `supabase/migrations/20261223000000_precios_horarios_juego_gratis.sql`. Debe
       mostrar `Precios, horarios y juego gratis listos`. **Ejecútala antes de publicar
       el sitio nuevo**: sin ella, el servidor rechaza los turnos de pádel de 1 h 30 min.
+- [ ] **Escaneo y tiempo real**: en otra query, pega y ejecuta
+      `supabase/migrations/20261224000000_escaneo_y_tiempo_real.sql`. Debe mostrar
+      `Escaneo con pelota automática y tiempo real listos`. Ejecútala antes de publicar
+      el sitio nuevo: sin ella, el escáner del admin falla.
+      En **Realtime → Settings**, deja permitido el acceso a canales públicos (no
+      actives "solo canales privados"); si no, la disponibilidad se actualiza cada 20 s.
 - [ ] **Database → Extensions → `pg_cron`**: actívala y vuelve a ejecutar la sección 11
       del SQL. Libera retenciones vencidas cada minuto. Es opcional: la app ya ignora
       retenciones vencidas por su timestamp.
