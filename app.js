@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261228a";
+} from "./config.js?v=20261229a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE

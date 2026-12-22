@@ -1119,7 +1119,8 @@ html:has(dialog[open]) {
 
 .modal-body {
   position: relative;
-  padding: 28px 24px 24px;
+  /* Arriba queda libre el espacio del botón de cerrar (12px + 36px) */
+  padding: 60px 24px 24px;
 }
 
 .modal-body h2,
