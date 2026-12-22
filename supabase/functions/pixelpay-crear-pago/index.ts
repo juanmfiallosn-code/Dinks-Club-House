@@ -42,7 +42,7 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITIO = "https://dinksclubhouse.com";
 const ORIGENES = [SITIO, "https://www.dinksclubhouse.com", "http://localhost:8080"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CODIGOS = ["PAGO_NO_DISPONIBLE", "RESERVA_INVALIDA", "RETENCION_VENCIDA"];
+const CODIGOS = ["PAGO_NO_DISPONIBLE", "PAGO_OPCION_DISTINTA", "RESERVA_INVALIDA", "RETENCION_VENCIDA"];
 
 Deno.serve(async (req) => {
   const origen = req.headers.get("origin") ?? "";
@@ -79,6 +79,8 @@ Deno.serve(async (req) => {
   const cuerpo = await req.json().catch(() => null);
   const codigo = String(cuerpo?.codigo ?? "").toLowerCase();
   if (!UUID_RE.test(codigo)) return responder(400, { error: "RESERVA_INVALIDA" });
+  // El navegador solo elige total o mitad; el monto lo calcula la base de datos.
+  const mitad = cuerpo?.mitad === true;
 
   const fallo = (error: { message: string }) => {
     const conocido = CODIGOS.find((c) => error.message.includes(c));
@@ -91,6 +93,7 @@ Deno.serve(async (req) => {
     p_codigo: codigo,
     p_usuario: usuario.id,
     p_prueba: PRUEBA,
+    p_mitad: mitad,
   });
   if (errorDatos) return fallo(errorDatos);
 
@@ -119,6 +122,7 @@ Deno.serve(async (req) => {
     p_codigo: codigo,
     p_usuario: usuario.id,
     p_url: url,
+    p_mitad: mitad,
   });
   if (errorPago) return fallo(errorPago);
   return responder(200, pago);
@@ -126,6 +130,7 @@ Deno.serve(async (req) => {
 
 type Reserva = {
   monto: number;
+  mitad: boolean;
   tipo: string;
   cancha: number;
   fecha: string;
@@ -154,7 +159,7 @@ async function crearCobro(
   const deporte = r.tipo === "padel" ? "Padel" : "Pickleball";
   const detalle = [{
     code: deporte.toUpperCase(),
-    title: `${deporte} cancha ${r.cancha} - ${r.fecha} ${r.hora}`,
+    title: `${deporte} cancha ${r.cancha} - ${r.fecha} ${r.hora}${r.mitad ? " (mitad)" : ""}`,
     price: Number(monto),
     qty: 1,
     tax: 0,

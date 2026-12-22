@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261231c";
+} from "./config.js?v=20261232a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -211,6 +211,8 @@ const ERROR_MESSAGES = {
   RESERVA_INVALIDA: "La reserva no es válida para esta acción.",
   USUARIO_INVALIDO: "Usuario no encontrado.",
   PAGO_NO_DISPONIBLE: "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.",
+  PAGO_OPCION_DISTINTA:
+    "Ya elegiste otra forma de pago para este horario. Para cambiarla, libéralo y apártalo de nuevo.",
   PASARELA_ERROR: "No se pudo abrir el pago. Intenta de nuevo o escríbenos por WhatsApp."
 };
 
@@ -739,26 +741,59 @@ async function puedePagar() {
   return data === true;
 }
 
+// La mitad se redondea a centavos, igual que en el servidor.
+function mitadDe(monto) {
+  return Math.round(monto * 50) / 100;
+}
+
 async function renderPayButton() {
   const codigo = holdState?.codigo;
   const btn = document.getElementById("hold-pay-btn");
+  const halfBtn = document.getElementById("hold-half-btn");
   const statusEl = document.getElementById("hold-status");
   setBusy(btn, false);
-  btn.disabled = true;
+  setBusy(halfBtn, false);
+  setBusy(document.getElementById("half-accept-btn"), false);
+  document.getElementById("half-back-btn").disabled = false;
+  btn.disabled = halfBtn.disabled = true;
 
   const activo = await puedePagar();
   if (!holdState || holdState.codigo !== codigo) return;
-  btn.disabled = !activo || Boolean(holdState.pagado); // ya pagó: espera la confirmación
+  const { monto, mitad, pagado, pagoIniciado } = holdState;
+
+  // `mitad` queda definido al crear el cobro: desde ahí solo sirve esa opción.
+  btn.disabled = halfBtn.disabled = !activo || Boolean(pagado);
+  btn.classList.toggle("hidden", activo && mitad === true);
+  halfBtn.classList.toggle("hidden", !activo || mitad === false);
   if (!activo) {
     btn.textContent = "Pago en línea próximamente";
     statusEl.textContent = "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.";
   } else {
-    btn.textContent =
-      { prueba: "Pagar (modo de prueba)", piloto: "Pagar (cobro real)" }[PAGO_CONFIG.modo] ||
-      "Pagar con tarjeta";
-    statusEl.textContent = holdState.pagoIniciado ? PAGO_EN_ESPERA : "";
+    const nota = { prueba: " (prueba)", piloto: " (cobro real)" }[PAGO_CONFIG.modo] || "";
+    btn.textContent = `Pagar todo · ${formatMoney(monto)}${nota}`;
+    halfBtn.textContent = `Pagar la mitad · ${formatMoney(mitadDe(monto))}${nota}`;
+    statusEl.textContent = pagado
+      ? PAGO_EN_ESPERA
+      : pagoIniciado
+        ? "Si ya pagaste, espera aquí la confirmación."
+        : typeof mitad === "boolean"
+          ? "Para cambiar la forma de pago, libera el horario y apártalo de nuevo."
+          : "";
   }
-  statusEl.classList.toggle("waiting", activo && holdState.pagoIniciado);
+  statusEl.classList.toggle("waiting", activo && Boolean(pagado));
+}
+
+// Aviso antes de pagar la mitad: el resto se paga en el club.
+function showHalfWarning(visible) {
+  if (visible && !holdState) return;
+  if (visible) {
+    const ahora = mitadDe(holdState.monto);
+    document.getElementById("half-now").textContent = formatMoney(ahora);
+    document.getElementById("half-later").textContent = formatMoney(holdState.monto - ahora);
+  }
+  document.getElementById("hold-active").classList.toggle("hidden", visible);
+  document.getElementById("hold-half").classList.toggle("hidden", !visible);
+  if (visible) document.getElementById("hold-half-title").focus();
 }
 
 async function requestHold(slot, btn = null) {
@@ -828,6 +863,7 @@ function startHold(info) {
       fecha: info.fecha,
       start: info.start,
       monto: info.monto,
+      mitad: info.mitad,
       totalMs: holdState.totalMs,
       pagoIniciado: holdState.pagoIniciado
     })
@@ -850,6 +886,7 @@ function startHold(info) {
   refreshPelotas();
 
   document.getElementById("hold-active").classList.remove("hidden");
+  document.getElementById("hold-half").classList.add("hidden");
   document.getElementById("hold-done").classList.add("hidden");
   openDialog(document.getElementById("hold-dialog"));
 
@@ -911,7 +948,7 @@ function clearHold() {
 }
 
 function finishHold(resultado) {
-  const pagoIniciado = holdState?.pagoIniciado;
+  const { pagoIniciado, mitad, monto } = holdState || {};
   clearHold();
 
   const icon = document.getElementById("hold-done-icon");
@@ -926,8 +963,11 @@ function finishHold(resultado) {
   } else if (resultado === "confirmado") {
     icon.className = "result-icon result-ok";
     title.textContent = "¡Reserva confirmada!";
-    text.textContent =
-      "Tu pago fue recibido y sumaste 1 pelota. Te esperamos en la cancha: muestra tu QR al llegar.";
+    text.textContent = mitad
+      ? `Pagaste la mitad y sumaste 1 pelota. Recuerda pagar ${formatMoney(
+          monto - mitadDe(monto)
+        )} en el local. Muestra tu QR al llegar.`
+      : "Tu pago fue recibido y sumaste 1 pelota. Te esperamos en la cancha: muestra tu QR al llegar.";
     refreshProfileIfOpen();
   } else {
     icon.className = "result-icon result-time";
@@ -938,6 +978,7 @@ function finishHold(resultado) {
   }
 
   document.getElementById("hold-active").classList.add("hidden");
+  document.getElementById("hold-half").classList.add("hidden");
   const done = document.getElementById("hold-done");
   done.classList.remove("hidden");
   done.classList.add("panel-enter");
@@ -945,19 +986,26 @@ function finishHold(resultado) {
   loadPublicAvailability();
 }
 
-async function goToPayment() {
+async function goToPayment(mitad) {
   if (!holdState || !supabase) return;
   const codigo = holdState.codigo;
-  const btn = document.getElementById("hold-pay-btn");
+  const btn = document.getElementById(mitad ? "half-accept-btn" : "hold-pay-btn");
+  const otro = document.getElementById(mitad ? "half-back-btn" : "hold-half-btn");
   setBusy(btn, true);
+  otro.disabled = true;
 
   const { data, error } = await supabase.functions.invoke("pixelpay-crear-pago", {
-    body: { codigo }
+    body: { codigo, mitad }
   });
-  if (!holdState || holdState.codigo !== codigo) return;
+  const liberar = () => {
+    setBusy(btn, false);
+    otro.disabled = false;
+  };
+  if (!holdState || holdState.codigo !== codigo) return liberar();
 
   if (error || !data?.url?.startsWith("https://")) {
-    setBusy(btn, false);
+    liberar();
+    showHalfWarning(false);
     // El código del error viene en el cuerpo de la respuesta.
     const detalle = await error?.context?.json?.().catch(() => null);
     toast(errorMessage({ message: detalle?.error }, ERROR_MESSAGES.PASARELA_ERROR), "error");
@@ -975,6 +1023,7 @@ async function goToPayment() {
     JSON.stringify({
       ...saved,
       pagoIniciado: true,
+      mitad,
       totalMs: new Date(data.reservado_hasta) - new Date(data.ahora)
     })
   );
@@ -1084,10 +1133,13 @@ async function useFreeGame() {
 
 function setupHoldDialog() {
   document.getElementById("hold-free-btn").addEventListener("click", useFreeGame);
-  document.getElementById("hold-pay-btn").addEventListener("click", goToPayment);
+  document.getElementById("hold-pay-btn").addEventListener("click", () => goToPayment(false));
+  document.getElementById("hold-half-btn").addEventListener("click", () => showHalfWarning(true));
+  document.getElementById("half-back-btn").addEventListener("click", () => showHalfWarning(false));
+  document.getElementById("half-accept-btn").addEventListener("click", () => goToPayment(true));
   // Al volver con el botón "atrás", el navegador puede mostrar la página congelada.
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted && holdState) renderPayButton();
+    if (e.persisted && holdState) restoreHold();
   });
   document.getElementById("hold-cancel-btn").addEventListener("click", cancelHold);
 }
@@ -1516,11 +1568,17 @@ async function renderQr(token) {
   }
 }
 
+// Lo que falta pagar en el club cuando se pagó la mitad en línea.
+function saldoDe(r) {
+  if (!r.pagado_en || r.saldo_cobrado_en || r.monto_pagado == null) return 0;
+  return Math.max(0, Number(r.monto) - Number(r.monto_pagado));
+}
+
 async function loadMyBookings() {
   const list = document.getElementById("profile-bookings");
   const { data, error } = await supabase
     .from("reservas")
-    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en, pagado_con_pelotas")
+    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en, pagado_con_pelotas, monto, monto_pagado, saldo_cobrado_en")
     .eq("usuario_id", currentSession.user.id)
     .gte("fecha", getTodayISO())
     .in("estado", ACTIVE_STATES)
@@ -1547,7 +1605,13 @@ async function loadMyBookings() {
       const tag =
         r.estado === "confirmado"
           ? `<span class="booking-tag confirmado">${
-              r.pagado_con_pelotas ? "Juego gratis" : r.pagado_en ? "Pagada" : "Confirmada"
+              r.pagado_con_pelotas
+                ? "Juego gratis"
+                : saldoDe(r) > 0
+                  ? `Debes ${formatMoney(saldoDe(r))}`
+                  : r.pagado_en
+                    ? "Pagada"
+                    : "Confirmada"
             }</span>`
           : `<span class="booking-tag retenido">Pendiente de pago</span>`;
       return `
@@ -1786,7 +1850,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
   const { data, error } = await supabase
     .from("reservas")
     .select(
-      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en"
+      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en, monto, monto_pagado, saldo_cobrado_en"
     )
     .eq("fecha", filterDate)
     .in("estado", ACTIVE_STATES)
@@ -1828,7 +1892,11 @@ async function loadAdminBookings({ silencioso = false } = {}) {
 
       const extraTags = [
         item.estado === "retenido" ? `<span class="booking-tag retenido">Retenido</span>` : "",
-        item.pagado_en ? `<span class="booking-tag confirmado">Pagada en línea</span>` : "",
+        saldoDe(item) > 0
+          ? `<span class="booking-tag saldo">Debe ${formatMoney(saldoDe(item))}</span>`
+          : item.pagado_en
+            ? `<span class="booking-tag confirmado">Pagada${item.saldo_cobrado_en ? "" : " en línea"}</span>`
+            : "",
         item.pagado_con_pelotas ? `<span class="booking-tag confirmado">Juego gratis</span>` : "",
         item.origen === "web" && !item.pagado_en && item.estado === "confirmado"
           ? `<span class="booking-tag confirmado">Web</span>`
@@ -1849,6 +1917,13 @@ async function loadAdminBookings({ silencioso = false } = {}) {
             ${clientInfo}${phoneInfo}
           </div>
           <div class="booking-actions">
+            ${
+              saldoDe(item) > 0
+                ? `<button type="button" class="btn btn-primary btn-sm saldo-booking-btn" data-id="${Number(
+                    item.id
+                  )}">Cobrar ${formatMoney(saldoDe(item))}</button>`
+                : ""
+            }
             <button type="button" class="btn btn-outline btn-sm edit-booking-btn" data-id="${Number(item.id)}">
               Editar
             </button>
@@ -1865,9 +1940,29 @@ async function loadAdminBookings({ silencioso = false } = {}) {
     btn.addEventListener("click", () => startEditBooking(Number(btn.dataset.id)));
   });
 
+  listEl.querySelectorAll(".saldo-booking-btn").forEach((btn) => {
+    btn.addEventListener("click", () => collectBalance(Number(btn.dataset.id), btn));
+  });
+
   listEl.querySelectorAll(".delete-booking-btn").forEach((btn) => {
     btn.addEventListener("click", () => deleteBooking(Number(btn.dataset.id)));
   });
+}
+
+// El cliente pagó la mitad en línea y entrega el resto en el club.
+async function collectBalance(id, btn) {
+  const item = currentAdminBookings.find((b) => Number(b.id) === id);
+  if (!item) return;
+  if (!window.confirm(`¿Ya recibiste ${formatMoney(saldoDe(item))} en el club?`)) return;
+  setBusy(btn, true);
+  const { error } = await supabase.rpc("admin_registrar_saldo", { p_reserva_id: id });
+  setBusy(btn, false);
+  if (error) {
+    toast(errorMessage(error, "No se pudo registrar el pago."), "error");
+    return;
+  }
+  toast("Saldo cobrado. La reserva quedó pagada por completo.", "success");
+  loadAdminBookings();
 }
 
 function resetBookingForm() {
@@ -2143,6 +2238,11 @@ function setupScanner() {
       rpc = "admin_registrar_asistencia";
       params = { p_reserva_id: Number(btn.dataset.id) };
       okMessage = "Asistencia registrada.";
+    } else if (action === "saldo") {
+      if (!window.confirm(`¿Ya recibiste ${btn.dataset.monto} en el club?`)) return;
+      rpc = "admin_registrar_saldo";
+      params = { p_reserva_id: Number(btn.dataset.id) };
+      okMessage = "Saldo cobrado. La reserva quedó pagada por completo.";
     } else if (action === "pelota") {
       if (!window.confirm(`¿Sumar 1 pelota manual a ${currentClient.nombre || currentClient.email}?`)) return;
       rpc = "admin_acreditar_pelota_manual";
@@ -2304,9 +2404,22 @@ function renderClient(client) {
         <div>
           <strong>Cancha ${Number(r.cancha_numero)} · ${getSportTitle(r.cancha_tipo)}</strong>
           <span class="muted small">${escapeHtml(r.hora_inicio)}–${escapeHtml(r.hora_fin)}${
-        r.gratis ? " · Juego gratis" : r.pagada ? " · Pagada" : ""
+        r.gratis
+          ? " · Juego gratis"
+          : Number(r.saldo) > 0
+            ? ` · <strong>Debe ${formatMoney(Number(r.saldo))}</strong>`
+            : r.pagada
+              ? " · Pagada"
+              : ""
       }</span>
         </div>
+        ${
+          Number(r.saldo) > 0
+            ? `<button type="button" class="btn btn-dark btn-sm" data-action="saldo" data-id="${Number(
+                r.id
+              )}" data-monto="${formatMoney(Number(r.saldo))}">Cobrar ${formatMoney(Number(r.saldo))}</button>`
+            : ""
+        }
         ${
           r.asistencia
             ? `<span class="booking-tag asistio">Asistió${r.pelota_acreditada ? " · +1 pelota" : ""}</span>`

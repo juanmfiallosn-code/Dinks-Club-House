@@ -34,7 +34,7 @@
   />
   <link rel="icon" type="image/png" href="./assets/img/favicon.png" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261231c" />
+  <link rel="stylesheet" href="./styles.css?v=20261232a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -492,12 +492,28 @@
 
         <div class="modal-actions">
           <button type="button" id="hold-free-btn" class="btn btn-dark hold-free-btn hidden">Usar mi juego gratis</button>
-          <button type="button" id="hold-pay-btn" class="btn btn-primary" disabled>Pagar con tarjeta</button>
+          <button type="button" id="hold-pay-btn" class="btn btn-primary pay-option" disabled>Pagar con tarjeta</button>
+          <button type="button" id="hold-half-btn" class="btn btn-dark pay-option hidden">Pagar la mitad</button>
           <button type="button" id="hold-cancel-btn" class="btn btn-outline">Liberar horario</button>
         </div>
         <p class="muted small">
           ¿Prefieres otro método? <a id="hold-wa-link" href="#" target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp</a>.
         </p>
+      </div>
+
+      <div id="hold-half" class="modal-panel hidden">
+        <h2 id="hold-half-title" tabindex="-1">Vas a pagar la mitad</h2>
+        <p class="half-warning">
+          Al pagar la mitad ahora, deberás pagar la otra mitad en el local.
+        </p>
+        <dl class="half-split">
+          <div><dt>Pagas ahora</dt><dd id="half-now"></dd></div>
+          <div><dt>Pagas en el local</dt><dd id="half-later"></dd></div>
+        </dl>
+        <div class="modal-actions">
+          <button type="button" id="half-accept-btn" class="btn btn-primary">Estoy consciente</button>
+          <button type="button" id="half-back-btn" class="btn btn-outline">Volver</button>
+        </div>
       </div>
 
       <div id="hold-done" class="modal-panel hidden">
@@ -761,6 +777,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261231c"></script>
+  <script type="module" src="./app.js?v=20261232a"></script>
 </body>
 </html>
