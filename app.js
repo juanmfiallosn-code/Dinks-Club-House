@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261225a";
+} from "./config.js?v=20261226a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -1055,6 +1055,70 @@ function showPanel(name) {
     }
   });
   dialog.querySelectorAll("[data-msg]").forEach(hideMessage);
+  // Espera a que el modal sea visible: el botón necesita conocer su ancho.
+  if (name === "auth") requestAnimationFrame(renderGoogleButton);
+}
+
+// Botón oficial de Google (Google Identity Services). El acceso se abre desde
+// este sitio, así Google muestra el dominio del club y no el de Supabase.
+// Si no se puede cargar, queda visible el botón con redirección.
+let googleBtnState = "pendiente"; // pendiente | cargando | listo
+
+async function renderGoogleButton() {
+  const { google, googleClientId, googleOrigenes = [] } = AUTH_CONFIG;
+  if (!supabase || !google || !googleClientId || googleBtnState !== "pendiente") return;
+  if (!googleOrigenes.includes(window.location.origin)) return;
+
+  googleBtnState = "cargando";
+  const box = document.getElementById("google-btn");
+  const fallback = document.querySelector('[data-oauth="google"]');
+  try {
+    await loadScript("https://accounts.google.com/gsi/client");
+
+    // Google recibe el hash y Supabase el valor original: evita que un token
+    // robado se pueda reutilizar.
+    const nonce = crypto.randomUUID() + crypto.randomUUID();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
+    const hashedNonce = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      nonce: hashedNonce,
+      ux_mode: "popup",
+      callback: async ({ credential }) => {
+        const { error } = await supabase.auth.signInWithIdToken({
+          provider: "google",
+          token: credential,
+          nonce
+        });
+        if (error) {
+          console.error(error);
+          toast("No se pudo iniciar sesión con Google. Intenta de nuevo.", "error");
+        }
+      }
+    });
+
+    box.classList.remove("hidden");
+    const ancho = box.clientWidth || fallback.clientWidth || 320;
+    window.google.accounts.id.renderButton(box, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "rectangular",
+      logo_alignment: "center",
+      locale: "es-419",
+      width: Math.min(400, Math.max(200, Math.floor(ancho)))
+    });
+    fallback.classList.add("hidden");
+    googleBtnState = "listo";
+  } catch (err) {
+    console.error(err);
+    box.classList.add("hidden");
+    googleBtnState = "pendiente";
+  }
 }
 
 function openAccount(panel = null, context = "") {

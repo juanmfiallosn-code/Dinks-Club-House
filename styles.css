@@ -1361,6 +1361,34 @@ html:has(dialog[open]) {
   gap: 10px;
 }
 
+.google-btn {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.google-btn.hidden {
+  display: none;
+}
+
+/* Páginas legales */
+.legal {
+  max-width: 760px;
+  padding-top: 40px;
+  padding-bottom: 56px;
+  line-height: 1.65;
+}
+
+.legal h2 {
+  margin: 32px 0 8px;
+  font-size: 1.2rem;
+}
+
+.legal a {
+  color: var(--brand-blue);
+  text-decoration: underline;
+}
+
 .divider {
   display: flex;
   align-items: center;

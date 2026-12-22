@@ -51,7 +51,8 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - HTML se renderiza con template strings + `innerHTML`; los datos de clientes pasan por `escapeHtml()`.
 - Modales con `<dialog>` nativo y animación fade + scale (`openDialog`/`closeDialog`); avisos con `toast()`. Animaciones solo con `transform`/`opacity`, desactivadas con `prefers-reduced-motion`.
 - "Hoy" y los horarios pasados se calculan en la zona horaria del club (`clubNow()`), no en la del navegador.
-- `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios y de `cdn.jsdelivr.net`; conexiones solo a `*.supabase.co`.
+- `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios, de `cdn.jsdelivr.net` y de `accounts.google.com/gsi/`; conexiones solo a `*.supabase.co`, `cdn.jsdelivr.net` y Google Identity Services.
+- **Login con Google**: `renderGoogleButton()` usa Google Identity Services + `signInWithIdToken`, para que Google muestre el dominio del club. Solo en los orígenes de `AUTH_CONFIG.googleOrigenes`; en los demás, o si el script no carga, queda el botón con `signInWithOAuth`.
 
 **Modelo de datos en Supabase**: versionado en `supabase/migrations/20261220000000_reservas_pagos_lealtad.sql` (idempotente; probado en PostgreSQL 16 con stubs de Supabase). Resumen:
 - `canchas` (`id`, `numero`, `tipo`, `activa`) — lectura pública.
@@ -86,6 +87,7 @@ Dinks-Club-House/
 ├── styles.css   # Estilos, variables CSS en :root, estados de horarios, modales, animaciones
 ├── app.js       # Toda la lógica del frontend (~2000 líneas, dividida en secciones)
 ├── config.js    # Supabase, Ficohsa, proveedores OAuth y datos del negocio
+├── privacidad.html  # Política de privacidad (enlazada en footer y registro; la pide Google)
 ├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com
 ├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y Ficohsa
 ├── supabase/

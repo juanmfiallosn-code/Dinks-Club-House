@@ -33,7 +33,14 @@ export const ADMIN_CONFIG = {
 // Supabase → Authentication → Providers para ocultar su botón.
 export const AUTH_CONFIG = {
   google: true,
-  apple: true
+  apple: true,
+  // ID de cliente de Google (público; el Client Secret va solo en Supabase).
+  // Debe ser el mismo que está en Supabase → Authentication → Providers → Google.
+  googleClientId:
+    "437446868083-6gsn2lutcf6kdnpgc0ceibvgk3n0j2tc.apps.googleusercontent.com",
+  // Direcciones registradas en Google como "Orígenes autorizados de JavaScript".
+  // En cualquier otra (p. ej. localhost) se usa el acceso con redirección.
+  googleOrigenes: ["https://dinksclubhouse.com", "https://www.dinksclubhouse.com"]
 };
 
 export const BUSINESS_CONFIG = {

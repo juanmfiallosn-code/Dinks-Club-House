@@ -93,6 +93,11 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
 - [ ] En Google Cloud Console → APIs & Services → Credentials, crea un
       **OAuth client ID** de tipo *Web application*.
 - [ ] **Authorized redirect URI**: `https://hivhuspjoewtlroandyp.supabase.co/auth/v1/callback`
+- [ ] **Authorized JavaScript origins**: `https://dinksclubhouse.com` y
+      `https://www.dinksclubhouse.com`. Sin esto, el botón de Google del sitio falla.
+- [ ] Para que Google muestre "Dinks Club House": verifica el dominio en Google Search
+      Console y, en Google Auth Platform → Branding, pon la página principal, la política
+      `https://dinksclubhouse.com/privacidad.html` y envía la marca a verificación.
 - [ ] En Supabase → Authentication → Providers → **Google**: pega *Client ID* y
       *Client Secret* y actívalo.
 
