@@ -33,7 +33,7 @@ export const ADMIN_CONFIG = {
 // Supabase → Authentication → Providers para ocultar su botón.
 export const AUTH_CONFIG = {
   google: true,
-  apple: true,
+  apple: false,
   // ID de cliente de Google (público; el Client Secret va solo en Supabase).
   // Debe ser el mismo que está en Supabase → Authentication → Providers → Google.
   googleClientId:

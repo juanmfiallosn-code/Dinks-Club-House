@@ -6,7 +6,7 @@ import {
   FICOHSA_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261226a";
+} from "./config.js?v=20261227a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -1104,10 +1104,10 @@ async function renderGoogleButton() {
     const ancho = box.clientWidth || fallback.clientWidth || 320;
     window.google.accounts.id.renderButton(box, {
       type: "standard",
-      theme: "outline",
+      theme: "filled_black",
       size: "large",
       text: "continue_with",
-      shape: "rectangular",
+      shape: "pill",
       logo_alignment: "center",
       locale: "es-419",
       width: Math.min(400, Math.max(200, Math.floor(ancho)))

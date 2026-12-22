@@ -1367,6 +1367,10 @@ html:has(dialog[open]) {
   min-height: 44px;
 }
 
+.btn-google {
+  border-radius: 999px;
+}
+
 .google-btn.hidden {
   display: none;
 }

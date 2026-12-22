@@ -52,6 +52,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - Modales con `<dialog>` nativo y animación fade + scale (`openDialog`/`closeDialog`); avisos con `toast()`. Animaciones solo con `transform`/`opacity`, desactivadas con `prefers-reduced-motion`.
 - "Hoy" y los horarios pasados se calculan en la zona horaria del club (`clubNow()`), no en la del navegador.
 - `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios, de `cdn.jsdelivr.net` y de `accounts.google.com/gsi/`; conexiones solo a `*.supabase.co`, `cdn.jsdelivr.net` y Google Identity Services.
+- **Apple oculto** (`AUTH_CONFIG.apple = false`): no está configurado en Supabase. Al activarlo, mencionarlo también en `privacidad.html`.
 - **Login con Google**: `renderGoogleButton()` usa Google Identity Services + `signInWithIdToken`, para que Google muestre el dominio del club. Solo en los orígenes de `AUTH_CONFIG.googleOrigenes`; en los demás, o si el script no carga, queda el botón con `signInWithOAuth`.
 
 **Modelo de datos en Supabase**: versionado en `supabase/migrations/20261220000000_reservas_pagos_lealtad.sql` (idempotente; probado en PostgreSQL 16 con stubs de Supabase). Resumen:
