@@ -137,7 +137,8 @@ y PixelPay no envía un JWT de Supabase.
 
 ## 4. PixelPay (Ficohsa)
 
-**Modo de prueba** (sin cobros, solo administradores). No necesita secretos:
+**Modo de prueba** (sin cobros, solo administradores). Al 2026-12-22 PixelPay no lo tiene
+activo para este comercio ("El módulo de pago sandbox no existe"):
 
 - [ ] Ejecuta `supabase/migrations/20261225000000_pagos_pixelpay.sql`.
 - [ ] Despliega las dos funciones (sección 3).
@@ -147,17 +148,17 @@ y PixelPay no envía un JWT de Supabase.
 
 - [ ] En PixelPay → Preferencias → Opciones del API, copia Endpoint, Key ID y Secret Key.
 - [ ] En Supabase → Edge Functions → Secrets, crea:
-      `PIXELPAY_ENDPOINT` (con `https://`), `PIXELPAY_KEY_ID`, `PIXELPAY_SECRET_KEY` y,
+      `PIXELPAY_ENDPOINT` (`https://hn.ficoposonline.com`), `PIXELPAY_KEY_ID`, `PIXELPAY_SECRET_KEY` y,
       al final, `PIXELPAY_MODO` = `produccion`. La Secret Key **nunca** va en el repositorio.
-- [ ] En `config.js`, cambia `PAGO_CONFIG.modo` a `"activo"`.
-- [ ] Haz un cobro real pequeño y anúlalo el mismo día desde PixelPay.
+- [ ] Con `PAGO_CONFIG.modo` en `"piloto"`, haz un cobro real pequeño con la cuenta admin y
+      anúlalo el mismo día desde PixelPay.
+- [ ] Cuando funcione, cambia `PAGO_CONFIG.modo` a `"activo"` en `config.js`.
 - [ ] Revisa a diario la tabla `pagos` y compárala con el panel de PixelPay. Los estados
       `conflicto_reembolsar`, `pago_duplicado_revisar` y `monto_insuficiente` requieren
       acción manual. Un pago que no se pudo verificar solo queda en los logs de
       `pixelpay-webhook`.
 
-En modo de prueba el motivo del fallo se muestra en la ventana de pago. En producción,
-si el pago no abre, revisa Edge Functions → `pixelpay-crear-pago` → Logs.
+Si el pago no abre, un administrador ve el motivo en la ventana de pago. También está en Edge Functions → `pixelpay-crear-pago` → Logs.
 
 ## 5. Prueba final
 

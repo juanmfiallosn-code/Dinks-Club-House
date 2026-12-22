@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261231a";
+} from "./config.js?v=20261231b";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -731,10 +731,10 @@ const HOLD_STORAGE_KEY = "dinks_retencion";
 
 const PAGO_EN_ESPERA = "Estamos confirmando tu pago. Esto puede tardar unos segundos.";
 
-// En modo de prueba solo pagan los administradores. El servidor lo valida igual.
+// En "prueba" y "piloto" el botón es solo para administradores.
 async function puedePagar() {
   if (PAGO_CONFIG.modo === "activo") return true;
-  if (PAGO_CONFIG.modo !== "prueba" || !supabase) return false;
+  if (!["prueba", "piloto"].includes(PAGO_CONFIG.modo) || !supabase) return false;
   const { data } = await supabase.rpc("es_admin");
   return data === true;
 }
@@ -753,7 +753,9 @@ async function renderPayButton() {
     btn.textContent = "Pago en línea próximamente";
     statusEl.textContent = "El pago en línea aún no está activo. Finaliza tu reserva por WhatsApp.";
   } else {
-    btn.textContent = PAGO_CONFIG.modo === "prueba" ? "Pagar (modo de prueba)" : "Pagar con tarjeta";
+    btn.textContent =
+      { prueba: "Pagar (modo de prueba)", piloto: "Pagar (cobro real)" }[PAGO_CONFIG.modo] ||
+      "Pagar con tarjeta";
     statusEl.textContent = holdState.pagoIniciado ? PAGO_EN_ESPERA : "";
   }
   statusEl.classList.toggle("waiting", activo && holdState.pagoIniciado);
@@ -959,7 +961,7 @@ async function goToPayment() {
     // El código del error viene en el cuerpo de la respuesta.
     const detalle = await error?.context?.json?.().catch(() => null);
     toast(errorMessage({ message: detalle?.error }, ERROR_MESSAGES.PASARELA_ERROR), "error");
-    // Solo llega en modo de prueba, que es solo para administradores.
+    // El servidor solo lo envía a administradores.
     if (detalle?.detalle) {
       document.getElementById("hold-status").textContent = `Detalle: ${detalle.detalle}`;
     }

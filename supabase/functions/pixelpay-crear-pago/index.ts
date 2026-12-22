@@ -107,8 +107,10 @@ Deno.serve(async (req) => {
       console.error("PixelPay", motivos.at(-1));
     }
     if (!url) {
-      // El detalle solo se muestra en modo de prueba, que es solo para administradores.
-      return responder(502, { error: "PASARELA_ERROR", ...(PRUEBA && { detalle: motivos.join(" | ") }) });
+      // El detalle técnico solo lo ve un administrador.
+      const { data: admin } = await supabase
+        .from("admins").select("usuario_id").eq("usuario_id", usuario.id).maybeSingle();
+      return responder(502, { error: "PASARELA_ERROR", ...(admin && { detalle: motivos.join(" | ") }) });
     }
   }
 
@@ -209,12 +211,12 @@ async function crearCobro(
   }
 }
 
-// Solo se redirige al cliente a PixelPay o al dominio del comercio.
+// Solo se redirige al cliente a PixelPay, a Ficohsa o al dominio del comercio.
 function linkValido(url: string, base: string): boolean {
   try {
     const { protocol, hostname } = new URL(url);
     return protocol === "https:" &&
-      (hostname === new URL(base).hostname || /(^|\.)pixelpay\.(app|dev|com)$/.test(hostname));
+      (hostname === new URL(base).hostname || /(^|\.)(pixelpay\.(app|dev|com)|ficoposonline\.com)$/.test(hostname));
   } catch {
     return false;
   }

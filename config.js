@@ -10,10 +10,12 @@ export const SUPABASE_CONFIG = {
 // Pago en línea con PixelPay (Ficohsa).
 //   "apagado": el botón aparece deshabilitado y se ofrece WhatsApp.
 //   "prueba":  solo los administradores pueden pagar, sin cobros reales.
-//   "activo":  todos pueden pagar. Requiere PIXELPAY_MODO=produccion en Supabase.
+//   "piloto":  solo los administradores pueden pagar, con COBROS REALES.
+//   "activo":  todos pueden pagar. "piloto" y "activo" requieren
+//              PIXELPAY_MODO=produccion en Supabase.
 // Las llaves de PixelPay NUNCA van aquí: solo en Supabase → Edge Functions → Secrets.
 export const PAGO_CONFIG = {
-  modo: "prueba"
+  modo: "piloto"
 };
 
 // Dirección secreta del panel de administrador: https://dinksclubhouse.com/#gestion-nzo96ixucwib
