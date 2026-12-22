@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261232a";
+} from "./config.js?v=20261232b";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -1051,6 +1051,7 @@ function takePaymentReturn() {
   if (!resultado) return null;
   url.searchParams.delete("pago");
   url.searchParams.delete("paymentHash");
+  url.searchParams.delete("r");
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   return resultado;
 }

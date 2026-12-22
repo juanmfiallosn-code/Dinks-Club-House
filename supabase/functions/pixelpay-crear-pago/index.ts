@@ -177,8 +177,10 @@ async function crearCobro(
     _last_name: apellido.length >= 2 ? apellido.slice(0, 120) : "Dinks",
     _email: r.email,
     _callback: `${SUPABASE_URL}/functions/v1/pixelpay-webhook`,
-    _complete: `${sitio}/?pago=ok`,
-    _cancel: `${sitio}/?pago=cancelado`,
+    // `r` hace única la dirección: si no, al volver el navegador podría mostrar
+    // una copia guardada de una versión anterior del sitio.
+    _complete: `${sitio}/?pago=ok&r=${codigo.slice(0, 8)}`,
+    _cancel: `${sitio}/?pago=cancelado&r=${codigo.slice(0, 8)}`,
     json: "true",
   });
   if (ZONA) campos.set("expired_at", vencimiento(ZONA));
