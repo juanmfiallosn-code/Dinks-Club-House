@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261230a";
+} from "./config.js?v=20261231a";
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -959,6 +959,10 @@ async function goToPayment() {
     // El código del error viene en el cuerpo de la respuesta.
     const detalle = await error?.context?.json?.().catch(() => null);
     toast(errorMessage({ message: detalle?.error }, ERROR_MESSAGES.PASARELA_ERROR), "error");
+    // Solo llega en modo de prueba, que es solo para administradores.
+    if (detalle?.detalle) {
+      document.getElementById("hold-status").textContent = `Detalle: ${detalle.detalle}`;
+    }
     return;
   }
 

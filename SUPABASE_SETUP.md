@@ -156,7 +156,8 @@ y PixelPay no envía un JWT de Supabase.
       acción manual. Un pago que no se pudo verificar solo queda en los logs de
       `pixelpay-webhook`.
 
-Si el pago no abre, revisa Edge Functions → `pixelpay-crear-pago` → Logs.
+En modo de prueba el motivo del fallo se muestra en la ventana de pago. En producción,
+si el pago no abre, revisa Edge Functions → `pixelpay-crear-pago` → Logs.
 
 ## 5. Prueba final
 

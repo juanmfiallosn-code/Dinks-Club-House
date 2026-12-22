@@ -19,7 +19,7 @@ import { sha3_512 } from "npm:@noble/hashes@1.8.0/sha3";
 import { bytesToHex, utf8ToBytes } from "npm:@noble/hashes@1.8.0/utils";
 
 const PRUEBA = Deno.env.get("PIXELPAY_MODO") !== "produccion";
-const ENDPOINT = (Deno.env.get("PIXELPAY_ENDPOINT") || "https://pixelpay.app").trim().replace(/\/+$/, "");
+const ENDPOINT = (Deno.env.get("PIXELPAY_ENDPOINT") || (PRUEBA ? "https://pixelpay.dev" : "")).trim().replace(/\/+$/, "");
 const KEY_ID = PRUEBA ? "1234567890" : Deno.env.get("PIXELPAY_KEY_ID") ?? "";
 const SECRET_KEY = PRUEBA ? "@s4ndb0x-abcd-1234-n1l4-p1x3l" : Deno.env.get("PIXELPAY_SECRET_KEY") ?? "";
 
