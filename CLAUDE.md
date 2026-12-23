@@ -30,7 +30,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 | Frontend | HTML5 + CSS3 + JavaScript vanilla (ES Modules), sin framework |
 | Build | Ninguno. No hay `package.json`, bundler, transpilador ni dependencias npm |
 | Backend / BD | [Supabase](https://supabase.com) (PostgreSQL + Auth + API REST/PostgREST) |
-| Cliente Supabase | `@supabase/supabase-js@2` importado desde CDN: `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm` |
+| Cliente Supabase | `@supabase/supabase-js` 2.121.0, copiado en `assets/vendor/` (sin CDN) |
 | Edge Functions | Deno + TypeScript en `supabase/functions/` (`pixelpay-crear-pago`, `pixelpay-webhook`) |
 | Librerías QR | Copiadas en `assets/vendor/` (sin CDN) y cargadas bajo demanda: `qrcode-generator@1.4.4` (generar), `html5-qrcode@2.3.8` (escanear) |
 | Fuentes | Google Fonts — Plus Jakarta Sans |
@@ -51,7 +51,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - HTML se renderiza con template strings + `innerHTML`; los datos de clientes pasan por `escapeHtml()`.
 - Modales con `<dialog>` nativo y animación fade + scale (`openDialog`/`closeDialog`); avisos con `toast()`. Animaciones solo con `transform`/`opacity`, desactivadas con `prefers-reduced-motion`.
 - "Hoy" y los horarios pasados se calculan en la zona horaria del club (`clubNow()`), no en la del navegador.
-- `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios, de `cdn.jsdelivr.net` y de `accounts.google.com/gsi/`; conexiones solo a `*.supabase.co`, `cdn.jsdelivr.net` y Google Identity Services.
+- `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios y de `accounts.google.com/gsi/`; conexiones solo a `*.supabase.co` y Google Identity Services. `app.js` no arranca dentro de un marco de otra página (clickjacking).
 - **Apple oculto** (`AUTH_CONFIG.apple = false`): no está configurado en Supabase. Al activarlo, mencionarlo también en `privacidad.html`.
 - **Login con Google**: `renderGoogleButton()` usa Google Identity Services + `signInWithIdToken`, para que Google muestre el dominio del club. El botón real de Google va transparente sobre el nuestro (`.google-wrap`), porque Google no deja cambiar su tamaño ni estilo. Solo en los orígenes de `AUTH_CONFIG.googleOrigenes`; en los demás, o si el script no carga, queda el botón con `signInWithOAuth`.
 
@@ -101,10 +101,11 @@ Dinks-Club-House/
 │   ├── migrations/20261224000000_escaneo_y_tiempo_real.sql  # admin_escanear_qr y aviso Broadcast de disponibilidad
 │   ├── migrations/20261225000000_pagos_pixelpay.sql  # preparar_pago, registrar_pago_iniciado, confirmar_pago_prueba
 │   ├── migrations/20261226000000_pago_mitad.sql  # Pagar la mitad en línea y saldo en el club
+│   ├── migrations/20261227000000_seguridad.sql  # Límite de apartados sin pagar y tope del monto acreditado
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
 │       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva
-├── assets/vendor/  # qrcode-generator y html5-qrcode (copias fijadas + licencias)
+├── assets/vendor/  # qrcode-generator y html5-qrcode y supabase-js (copias fijadas + licencias)
 ├── assets/img/  # Logos y fotos reales del club
 │   ├── logo-dinks.webp       # Logo completo (texto blanco, fondo transparente: solo sobre fondo oscuro; se usa en el footer azul)
 │   ├── logo-icono.png        # Icono "D" (encabezado)
@@ -153,7 +154,7 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 
 No hay instalación de dependencias. Solo hace falta un servidor HTTP estático, porque `app.js` es un ES Module y los navegadores bloquean módulos cargados desde `file://`.
 
-Requisitos: navegador moderno y conexión a internet (Supabase, CDN de jsDelivr, Google Fonts, Google Maps). Login con Google/Apple y correos de verificación necesitan que `http://localhost:8080` esté en las Redirect URLs de Supabase.
+Requisitos: navegador moderno y conexión a internet (Supabase, Google Fonts, Google Maps). Login con Google/Apple y correos de verificación necesitan que `http://localhost:8080` esté en las Redirect URLs de Supabase.
 
 Opción A — Python:
 

@@ -1,12 +1,25 @@
 // app.js
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { createClient } from "./assets/vendor/supabase-js-2.121.0.js";
 import {
   SUPABASE_CONFIG,
   BUSINESS_CONFIG,
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261232b";
+} from "./config.js?v=20261233a";
+
+// Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
+// para que toque botones sin saberlo. GitHub Pages no permite enviar el
+// encabezado que lo impide (frame-ancestors), así que el sitio no arranca ahí.
+if (window.top !== window.self) {
+  const enlace = document.createElement("a");
+  enlace.href = "https://dinksclubhouse.com/";
+  enlace.target = "_blank";
+  enlace.rel = "noopener";
+  enlace.textContent = "Abrir Dinks Club House";
+  document.body.replaceChildren(enlace);
+  throw new Error("El sitio no se puede mostrar dentro de otra página.");
+}
 
 // ======================================================
 // INICIALIZACIÓN DE SUPABASE
@@ -201,6 +214,8 @@ const ERROR_MESSAGES = {
   HORARIO_FUERA_DE_SERVICIO: "Ese horario está fuera del horario del club.",
   HORARIO_PASADO: "Ese horario ya pasó. Elige otro.",
   FECHA_MUY_LEJANA: "Todavía no se puede reservar con tanta anticipación.",
+  DEMASIADOS_APARTADOS:
+    "Apartaste muchos horarios sin pagarlos. Espera un rato o escríbenos por WhatsApp.",
   LIMITE_RETENCIONES: "Ya tienes horarios apartados. Págalos o libéralos antes de apartar otro.",
   HORARIO_NO_DISPONIBLE: "Alguien acaba de apartar ese horario. Elige otro.",
   NO_AUTORIZADO: "Tu cuenta no tiene permisos para esta acción.",
@@ -548,25 +563,33 @@ function scheduleHoldExpiryRefresh(slots) {
 // Tiempo real: cada cambio en `reservas` llega como aviso Broadcast con solo la
 // fecha y la cancha (sin datos personales). Se recarga lo que esté a la vista.
 // Si Realtime no conecta, el sondeo de 20 s sigue funcionando.
+// El canal es público: cualquiera podría enviar avisos falsos. Por eso, tras una
+// recarga, la siguiente espera 3 s aunque lleguen muchos avisos.
+const ESPERA_AVISOS_MS = 3000;
 let disponibilidadTimer = null;
+let ultimaRecargaAviso = 0;
 function setupAvailabilityRealtime() {
   if (!supabase?.channel) return;
   supabase
     .channel("disponibilidad")
     .on("broadcast", { event: "cambio" }, (msg) => {
       const fecha = msg?.payload?.fecha;
-      clearTimeout(disponibilidadTimer);
+      const visible = isAdminRoute()
+        ? document.getElementById("admin-filter-date")?.value
+        : selectedDate();
+      if (fecha && fecha !== visible) return;
+      if (disponibilidadTimer) return;
+      const espera = Math.max(250, ultimaRecargaAviso + ESPERA_AVISOS_MS - Date.now());
       disponibilidadTimer = setTimeout(() => {
+        disponibilidadTimer = null;
+        ultimaRecargaAviso = Date.now();
         if (document.hidden) return;
         if (isAdminRoute()) {
-          const filtro = document.getElementById("admin-filter-date")?.value;
-          if (adminDashboardVisible() && (!fecha || fecha === filtro)) {
-            loadAdminBookings({ silencioso: true });
-          }
-        } else if (!fecha || fecha === selectedDate()) {
+          if (adminDashboardVisible()) loadAdminBookings({ silencioso: true });
+        } else {
           loadPublicAvailability();
         }
-      }, 250);
+      }, espera);
     })
     .subscribe();
 }
