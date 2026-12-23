@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261233a";
+} from "./config.js?v=20261233b";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -273,6 +273,8 @@ function closeDialog(dialog) {
   dialog.addEventListener(
     "animationend",
     () => {
+      // Si se volvió a abrir mientras se cerraba, no se cierra.
+      if (!dialog.classList.contains("closing")) return;
       dialog.classList.remove("closing");
       dialog.close();
     },
@@ -323,6 +325,7 @@ let selectedSport = "all";
 let currentAdminBookings = [];
 let currentSession = null;
 let pendingSlot = null; // horario que el usuario tocó antes de iniciar sesión
+let slotSinDatos = null; // horario que espera el nombre y teléfono del cliente
 let holdState = null; // retención activa del usuario
 let gridKey = "";
 let availabilityRequest = 0;
@@ -819,7 +822,31 @@ function showHalfWarning(visible) {
   if (visible) document.getElementById("hold-half-title").focus();
 }
 
-async function requestHold(slot, btn = null) {
+const TELEFONO_RE = /^[+\d\s()-]{7,30}$/;
+const telefonoValido = (t) => TELEFONO_RE.test(t) && t.replace(/\D/g, "").length >= 8;
+// Nombre y apellido: el recibo de PixelPay los pide por separado.
+const nombreCompleto = (n) => /^\S{2,}\s+\S{2,}/.test(n);
+
+// Pide nombre y teléfono si faltan. Devuelve true si ya se puede apartar.
+async function clienteTieneDatos(slot) {
+  const { data: perfil, error } = await supabase
+    .from("perfiles")
+    .select("nombre, telefono")
+    .eq("id", currentSession.user.id)
+    .maybeSingle();
+  if (error) return true; // un fallo de lectura no debe impedir reservar
+  const nombre = (perfil?.nombre || "").trim();
+  const telefono = (perfil?.telefono || "").trim();
+  if (nombreCompleto(nombre) && telefonoValido(telefono)) return true;
+
+  slotSinDatos = slot;
+  document.getElementById("datos-name").value = nombre;
+  document.getElementById("datos-phone").value = telefono;
+  openAccount("datos");
+  return false;
+}
+
+async function requestHold(slot, btn = null, datosListos = false) {
   if (!supabase) {
     toast("Modo demostración: configura Supabase para reservar en línea.");
     return;
@@ -838,6 +865,11 @@ async function requestHold(slot, btn = null) {
   }
 
   if (btn) setSlotState(btn, "cargando");
+
+  if (!datosListos && !(await clienteTieneDatos(slot))) {
+    if (btn) setSlotState(btn, "disponible");
+    return;
+  }
 
   const { data, error } = await supabase.rpc("crear_retencion", {
     p_cancha_id: slot.courtId,
@@ -1462,6 +1494,35 @@ function setupAccount() {
     loadProfile();
   });
 
+  // Nombre y teléfono antes de la primera reserva
+  const datosForm = document.getElementById("form-datos");
+  datosForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = datosForm.querySelector("[data-msg]");
+    const submit = datosForm.querySelector('[type="submit"]');
+    const nombre = document.getElementById("datos-name").value.trim().slice(0, 120);
+    const telefono = document.getElementById("datos-phone").value.trim().slice(0, 30);
+    hideMessage(msg);
+    if (!nombreCompleto(nombre)) return showMessage(msg, "Escribe tu nombre y apellido.");
+    if (!telefonoValido(telefono)) {
+      return showMessage(msg, "Escribe un teléfono válido, por ejemplo 9999-9999.");
+    }
+    if (!currentSession) return showPanel("auth");
+
+    setBusy(submit, true);
+    const { error } = await supabase
+      .from("perfiles")
+      .update({ nombre, telefono })
+      .eq("id", currentSession.user.id);
+    setBusy(submit, false);
+    if (error) return showMessage(msg, "No se pudieron guardar tus datos. Intenta de nuevo.");
+
+    const slot = slotSinDatos;
+    slotSinDatos = null;
+    closeDialog(accountDialog());
+    if (slot) requestHold(slot, null, true);
+  });
+
   // Perfil: datos, QR, cerrar sesión
   const profileForm = document.getElementById("form-profile");
   profileForm.addEventListener("submit", async (e) => {
@@ -1470,7 +1531,7 @@ function setupAccount() {
     const submit = profileForm.querySelector('[type="submit"]');
     const nombre = document.getElementById("profile-name-input").value.trim().slice(0, 120) || null;
     const telefono = document.getElementById("profile-phone-input").value.trim().slice(0, 30) || null;
-    if (telefono && !/^[+\d\s()-]{7,30}$/.test(telefono)) {
+    if (telefono && !telefonoValido(telefono)) {
       return showMessage(msg, "Escribe un teléfono válido.");
     }
 
@@ -1773,6 +1834,7 @@ async function handleAuthChange(event, session) {
   if (event === "SIGNED_OUT") {
     clearHold();
     pendingSlot = null;
+    slotSinDatos = null;
     if (accountDialog().open) showPanel("auth");
   }
 
