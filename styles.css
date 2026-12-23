@@ -17,6 +17,7 @@
   --shadow-lg: 0 24px 60px rgba(17, 24, 39, 0.18);
   --danger: #b42318;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-entrada: cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
 *,
@@ -1770,13 +1771,117 @@ html:has(#hold-dialog[open]) .hold-chip {
 }
 
 /* Movimiento reducido: sin animaciones, solo cambios instantáneos */
+/* ======================================================
+   ANIMACIÓN DE ENTRADA Y AL BAJAR
+   ====================================================== */
+.hero-content > * {
+  animation: entrar-lado 1s var(--ease-entrada) 100ms both;
+}
+
+.hero-content > .hero-actions {
+  animation-delay: 200ms;
+}
+
+.hero-media {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.hero-media.lista {
+  opacity: 1;
+  transform: none;
+  transition: opacity 1s var(--ease-entrada), transform 1s var(--ease-entrada);
+}
+
+@keyframes entrar-lado {
+  from { opacity: 0; transform: translateX(-100px); }
+}
+
+.animar .section-header > *,
+.animar .info-cards > *,
+.animar .location-box,
+.animar .availability-controls,
+.animar .contact-grid > *,
+.revelar {
+  opacity: 0;
+  transform: translateY(100px);
+}
+
+.revelar.visible {
+  opacity: 1;
+  transform: none;
+  transition: opacity 1s var(--ease-entrada), transform 1s var(--ease-entrada);
+  transition-delay: var(--retraso, 0ms);
+}
+
+/* Números que ruedan */
+.digito {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  color: transparent;
+}
+
+.digito-columna {
+  position: absolute;
+  inset: 0 0 auto;
+  color: var(--text);
+  animation: rodar 1s cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.digito-columna > span {
+  display: block;
+}
+
+@keyframes rodar {
+  from { transform: translateY(-90%); }
+}
+
+/* Texto de los botones: rueda al pasar el cursor */
+.btn:has(> .texto-rueda) {
+  overflow: hidden;
+}
+
+.texto-rueda {
+  position: relative;
+  display: inline-block;
+  transition: transform 0.35s var(--ease-entrada);
+}
+
+.texto-rueda::after {
+  content: attr(data-texto) / "";
+  position: absolute;
+  left: 0;
+  top: 250%;
+  width: 100%;
+}
+
+@media (hover: hover) {
+  .btn:hover > .texto-rueda {
+    transform: translateY(-250%);
+  }
+}
+
+.gallery-item img {
+  transition: transform 0.6s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .gallery-item:hover img {
+    transform: scale(1.04);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }

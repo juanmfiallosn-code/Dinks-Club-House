@@ -51,6 +51,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - Estado global en variables de módulo: `courtsCache`, `selectedSport`, `currentAdminBookings`, `currentSession`, `pendingSlot`, `holdState`, `currentClient`.
 - HTML se renderiza con template strings + `innerHTML`; los datos de clientes pasan por `escapeHtml()`.
 - Modales con `<dialog>` nativo y animación fade + scale (`openDialog`/`closeDialog`); avisos con `toast()`. Animaciones solo con `transform`/`opacity`, desactivadas con `prefers-reduced-motion`.
+- **Entrada de la página** (referencia: linkerfinance.com): portada con CSS (texto desde la izquierda, foto de 75 % a 100 %); el resto sube 100 px al aparecer (`setupAnimaciones()` + `.revelar`) y los números ruedan (`rodarNumero()`). `animar.js` va en `<head>` para evitar parpadeos. La cuadrícula de horarios no se anima a propósito.
 - "Hoy" y los horarios pasados se calculan en la zona horaria del club (`clubNow()`), no en la del navegador.
 - `index.html` define una Content-Security-Policy en `<meta>`: scripts solo propios y de `accounts.google.com/gsi/`; conexiones solo a `*.supabase.co` y Google Identity Services. `app.js` no arranca dentro de un marco de otra página (clickjacking).
 - **Apple oculto** (`AUTH_CONFIG.apple = false`): no está configurado en Supabase. Al activarlo, mencionarlo también en `privacidad.html`.
@@ -89,6 +90,7 @@ Dinks-Club-House/
 ├── index.html   # Vistas pública + admin, modales (retención/pago y cuenta), CSP
 ├── styles.css   # Estilos, variables CSS en :root, estados de horarios, modales, animaciones
 ├── app.js       # Toda la lógica del frontend (~2000 líneas, dividida en secciones)
+├── animar.js    # Oculta antes de pintar lo que entra con animación
 ├── config.js    # Supabase, modo de pago, proveedores OAuth y datos del negocio
 ├── privacidad.html  # Política de privacidad (enlazada en footer y registro; la pide Google)
 ├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com

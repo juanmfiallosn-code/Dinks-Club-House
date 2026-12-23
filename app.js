@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261234a";
+} from "./config.js?v=20261235a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -2696,10 +2696,114 @@ function renderClient(client) {
 }
 
 // ======================================================
+// ANIMACIONES DE LA PÁGINA PÚBLICA
+// ======================================================
+// La portada se anima con CSS. Aquí: la foto al terminar de cargar y las
+// secciones al aparecer en pantalla. Sin JS, todo queda visible.
+// La cuadrícula de horarios no se anima: se usa mucho y debe responder al instante.
+function setupAnimaciones() {
+  const foto = document.getElementById("hero-img");
+  const mostrarFoto = () => foto.parentElement.classList.add("lista");
+  if (foto.complete) mostrarFoto();
+  else {
+    foto.addEventListener("load", mostrarFoto, { once: true });
+    foto.addEventListener("error", mostrarFoto, { once: true });
+  }
+
+  // Botones con texto que rueda al pasar el cursor (solo los de texto fijo).
+  document
+    .querySelectorAll(".hero-actions .btn, #map-link, .contact-card .btn")
+    .forEach((btn) => {
+      const texto = document.createElement("span");
+      texto.className = "texto-rueda";
+      texto.textContent = btn.textContent.trim();
+      texto.dataset.texto = texto.textContent;
+      btn.replaceChildren(texto);
+    });
+
+  if (REDUCED_MOTION.matches || !("IntersectionObserver" in window)) return;
+
+  const DURACION_MS = 1000;
+  const PASO_MS = 100;
+  const observer = new IntersectionObserver(
+    (entradas) => {
+      entradas.forEach(({ isIntersecting, target }) => {
+        if (!isIntersecting) return;
+        observer.unobserve(target);
+        target.classList.add("visible");
+        target.querySelectorAll("#stat-padel, #stat-pickleball, #stat-precio").forEach(rodarNumero);
+        // Al terminar se quitan las clases: el elemento recupera sus transiciones.
+        const espera = parseInt(target.style.getPropertyValue("--retraso"), 10) || 0;
+        setTimeout(() => {
+          target.classList.remove("revelar", "visible");
+          target.style.removeProperty("--retraso");
+        }, DURACION_MS + espera + 100);
+      });
+    },
+    { threshold: 0.01 }
+  );
+
+  const grupos =
+    "#public-view .section-header, .info-cards, .location-box, .availability-controls, .gallery-grid, .contact-grid";
+  const raiz = document.documentElement;
+  const ocultoDesdeElInicio = raiz.classList.contains("animar"); // ver animar.js
+  document.querySelectorAll(grupos).forEach((grupo) => {
+    const suelto = grupo.matches(".location-box, .availability-controls");
+    (suelto ? [grupo] : [...grupo.children]).forEach((el, i) => {
+      if (!ocultoDesdeElInicio) {
+        // Ya se mostró todo: no se oculta lo que el usuario está viendo.
+        const { top, bottom } = el.getBoundingClientRect();
+        if (bottom > 0 && top < window.innerHeight && bottom !== top) return;
+      }
+      // Lo que se ve al abrir espera a que entre primero el título de la portada.
+      const alAbrir = el.getBoundingClientRect().top < window.innerHeight ? 400 : 0;
+      el.style.setProperty("--retraso", `${alAbrir + Math.min(i, 4) * PASO_MS}ms`);
+      el.classList.add("revelar");
+      observer.observe(el);
+    });
+  });
+  raiz.classList.remove("animar");
+}
+
+// Cada dígito gira como un odómetro hasta su valor. Al final vuelve a ser texto.
+function rodarNumero(el) {
+  const final = el.textContent;
+  const caja = document.createElement("span");
+  caja.setAttribute("aria-hidden", "true");
+  let columnas = 0;
+  for (const letra of final) {
+    if (!/\d/.test(letra)) {
+      caja.append(letra);
+      continue;
+    }
+    const digito = document.createElement("span");
+    digito.className = "digito";
+    digito.append(letra); // reserva el ancho y la altura del número final
+    const columna = document.createElement("span");
+    columna.className = "digito-columna";
+    columna.style.animationDuration = `${columnas++ ? 1500 : 1000}ms`;
+    for (let n = 0; n < 10; n++) {
+      const fila = document.createElement("span");
+      fila.textContent = (Number(letra) - n + 10) % 10;
+      columna.append(fila);
+    }
+    digito.append(columna);
+    caja.append(digito);
+  }
+  el.setAttribute("aria-label", final);
+  el.replaceChildren(caja);
+  setTimeout(() => {
+    el.textContent = final;
+    el.removeAttribute("aria-label");
+  }, 1900);
+}
+
+// ======================================================
 // ARRANQUE
 // ======================================================
 async function init() {
   hydrateBusinessInfo();
+  setupAnimaciones();
   setupDialogs();
   setupHoldDialog();
   setupAccount();
