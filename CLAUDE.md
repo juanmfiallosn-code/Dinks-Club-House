@@ -19,6 +19,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - **Escáner QR** (`html5-qrcode`, cámara; requiere HTTPS) o código manual. Al escanear, la RPC `admin_escanear_qr` suma la pelota sola: si el cliente tiene una reserva confirmada hoy sin asistencia, marca la asistencia y suma la pelota de esa reserva (no suma otra si ya la sumó al pagar en línea; un juego gratis no suma); si no tiene reserva, suma 1 pelota de visita (motivo `escaneo`), máximo una por día. Muestra cliente, pelotas y reservas de hoy, y permite además sumar una pelota manual y canjear un juego gratis (resta 10 pelotas de forma atómica).
 - CRUD de registros en la tabla `reservas`: crear, editar y eliminar **reservas de clientes** o **bloqueos** (mantenimiento/torneo), con cancha, fecha, hora inicio/fin (intervalos de 30 min), nombre y teléfono opcionales.
 - Listado de registros filtrado por fecha.
+- **Pendientes** (`loadPendientes`): saldos por cobrar y pagos que no confirmaron una reserva, de cualquier fecha (RPC `admin_pendientes`; `admin_resolver_pago` solo marca `pagos.resuelto_en`, no devuelve dinero). Sin la migración, la sección queda oculta.
 - Validación de traslapes en cliente (`hasClientOverlap`) y manejo del error de PostgreSQL `23P01` (restricción `EXCLUDE` llamada `sin_traslapes`) en servidor.
 
 **Modo demostración**: si `SUPABASE_CONFIG` está vacío, la app genera canchas locales desde `BUSINESS_CONFIG.canchas`, muestra todo como disponible y desactiva login y reservas.
@@ -67,7 +68,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - `movimientos_pelotas`: historial auditable; índice único que permite una sola pelota por reserva.
 - `pagos`: notificaciones de PixelPay (`PRUEBA-` al inicio de `transaccion_id` en modo de prueba); `transaccion_id` único (idempotencia); `estado` = `confirmada|duplicado|rechazado|monto_insuficiente|referencia_desconocida|conflicto_reembolsar|pago_duplicado_revisar`.
 - Vista `disponibilidad_publica`: `cancha_id`, `fecha`, `hora_inicio`, `hora_fin`, `estado` (`retenido|ocupado`), `reservado_hasta`. No contiene datos personales y excluye retenciones vencidas por timestamp.
-- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_escanear_qr` (la usa el escáner), `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`, `admin_registrar_saldo`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `confirmar_pago_prueba`, `preparar_pago`, `registrar_pago_iniciado`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
+- RPC de usuario: `crear_retencion`, `cancelar_retencion`, `mi_reserva`, `regenerar_qr`, `canjear_juego_gratis`, `es_admin`. RPC de admin (verifican el rol en el servidor): `admin_escanear_qr` (la usa el escáner), `admin_buscar_por_qr`, `admin_registrar_asistencia`, `admin_acreditar_pelota_manual`, `admin_canjear_premio`, `admin_registrar_saldo`, `admin_pendientes`, `admin_resolver_pago`. Usuario: `eliminar_mi_cuenta('ELIMINAR')`. Solo `service_role`: `confirmar_pago`, `confirmar_pago_prueba`, `preparar_pago`, `registrar_pago_iniciado`, `anonimizar_usuario`, `liberar_retenciones_expiradas` (pg_cron cada minuto, opcional).
 - Errores de las RPC: se lanzan como texto en mayúsculas (`HORARIO_NO_DISPONIBLE`, `LIMITE_RETENCIONES`, …) y `ERROR_MESSAGES` en `app.js` los traduce.
 
 **Modelo de seguridad**:
@@ -102,6 +103,7 @@ Dinks-Club-House/
 │   ├── migrations/20261225000000_pagos_pixelpay.sql  # preparar_pago, registrar_pago_iniciado, confirmar_pago_prueba
 │   ├── migrations/20261226000000_pago_mitad.sql  # Pagar la mitad en línea y saldo en el club
 │   ├── migrations/20261227000000_seguridad.sql  # Límite de apartados sin pagar y tope del monto acreditado
+│   ├── migrations/20261228000000_pendientes.sql  # Saldos por cobrar y pagos por revisar en el panel
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
 │       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva

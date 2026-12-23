@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261233b";
+} from "./config.js?v=20261234a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -1934,8 +1934,129 @@ async function syncAdminSession() {
   await loadAdminBookings();
 }
 
+// Qué hacer con los pagos en línea que no confirmaron una reserva.
+const PAGOS_POR_REVISAR = {
+  conflicto_reembolsar: ["Devolver", "Pagó tarde y otra persona ya tenía el horario."],
+  pago_duplicado_revisar: ["Pago repetido", "Esa reserva ya estaba pagada. Revisa si hay que devolver este cobro."],
+  monto_insuficiente: ["Monto incorrecto", "Pagó menos de lo esperado y la reserva no se confirmó."],
+  referencia_desconocida: ["Sin reserva", "No se encontró la reserva de este pago. Búscalo en PixelPay."]
+};
+
+// Saldos por cobrar y pagos por revisar, sin importar la fecha.
+let pendientesMostrados = null;
+async function loadPendientes() {
+  const box = document.getElementById("admin-pending");
+  const { data, error } = await supabase.rpc("admin_pendientes");
+  if (error) {
+    // Sin la migración 20261228000000 la sección no se muestra.
+    if (error.code !== "PGRST202") console.error("Error cargando pendientes:", error);
+    if (error.code === "PGRST202" || pendientesMostrados === null) box.classList.add("hidden");
+    return;
+  }
+
+  // Si no cambió nada no se redibuja: evita perder un toque en un botón.
+  const firma = JSON.stringify(data) + getTodayISO();
+  if (firma === pendientesMostrados) return;
+  pendientesMostrados = firma;
+
+  const saldos = data?.saldos || [];
+  const pagos = data?.pagos || [];
+  box.classList.remove("hidden");
+
+  const total = saldos.reduce((suma, s) => suma + Number(s.saldo), 0);
+  document.getElementById("admin-pending-summary").textContent =
+    [
+      saldos.length &&
+        `${formatMoney(total)} por cobrar en ${saldos.length} ${saldos.length === 1 ? "reserva" : "reservas"}`,
+      pagos.length && `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} por revisar`
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Todo al día: nadie debe y no hay pagos por revisar.";
+
+  const horario = (x) => {
+    if (!x.fecha) return "";
+    const court = courtsCache.find((c) => c.id === Number(x.cancha_id));
+    const cancha = court ? courtLabel(court) : `Cancha #${Number(x.cancha_id)}`;
+    return `${cancha} · ${formatDateReadable(x.fecha)} · ${x.hora_inicio}–${x.hora_fin}`;
+  };
+  const cliente = (x) =>
+    escapeHtml([x.nombre || "Sin nombre registrado", x.telefono, x.email].filter(Boolean).join(" · "));
+  const hoy = getTodayISO();
+
+  const htmlPagos = pagos.map((p) => {
+    const [etiqueta, detalle] = PAGOS_POR_REVISAR[p.estado] || ["Revisar", ""];
+    const monto = p.monto === null ? "Monto desconocido" : formatMoney(Number(p.monto));
+    const recibido = new Date(p.recibido_en).toLocaleString("es-HN", {
+      timeZone: CLUB_TZ,
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+    return `
+      <div class="booking-item">
+        <div class="booking-item-top">
+          <strong>${escapeHtml(monto)}${p.fecha ? ` · ${escapeHtml(horario(p))}` : ""}</strong>
+          <span class="booking-tags"><span class="booking-tag devolver">${etiqueta}</span></span>
+        </div>
+        <div class="booking-meta">
+          ${p.fecha ? `${cliente(p)}<br />` : ""}${detalle}<br />
+          Pagado el ${escapeHtml(recibido)} · Transacción <span class="pending-ref">${escapeHtml(p.transaccion_id)}</span>
+        </div>
+        <div class="booking-actions">
+          <button type="button" class="btn btn-outline btn-sm" data-pago="${Number(p.id)}">Marcar como resuelto</button>
+        </div>
+      </div>`;
+  });
+
+  const htmlSaldos = saldos.map(
+    (s) => `
+      <div class="booking-item">
+        <div class="booking-item-top">
+          <strong>${escapeHtml(horario(s))}</strong>
+          <span class="booking-tags">
+            ${s.fecha < hoy ? `<span class="booking-tag devolver">Ya pasó</span>` : ""}
+            ${s.fecha === hoy ? `<span class="booking-tag confirmado">Hoy</span>` : ""}
+            <span class="booking-tag saldo">Debe ${formatMoney(Number(s.saldo))}</span>
+          </span>
+        </div>
+        <div class="booking-meta">${cliente(s)}</div>
+        <div class="booking-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-saldo="${Number(s.id)}" data-monto="${Number(
+            s.saldo
+          )}">Cobrar ${formatMoney(Number(s.saldo))}</button>
+        </div>
+      </div>`
+  );
+
+  const list = document.getElementById("admin-pending-list");
+  list.innerHTML = [...htmlPagos, ...htmlSaldos].join("");
+  list.querySelectorAll("[data-saldo]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      collectBalance(Number(btn.dataset.saldo), Number(btn.dataset.monto), btn)
+    );
+  });
+  list.querySelectorAll("[data-pago]").forEach((btn) => {
+    btn.addEventListener("click", () => resolvePayment(Number(btn.dataset.pago), btn));
+  });
+}
+
+async function resolvePayment(id, btn) {
+  if (
+    !window.confirm(
+      "¿Ya devolviste el dinero o aclaraste este pago con el cliente? Esto solo lo quita de la lista: no devuelve dinero."
+    )
+  )
+    return;
+  setBusy(btn, true);
+  const { error } = await supabase.rpc("admin_resolver_pago", { p_pago_id: id });
+  setBusy(btn, false);
+  if (error) return toast(errorMessage(error, "No se pudo guardar."), "error");
+  toast("Pago marcado como resuelto.", "success");
+  loadPendientes();
+}
+
 async function loadAdminBookings({ silencioso = false } = {}) {
   if (!supabase) return;
+  loadPendientes();
 
   const filterDate = document.getElementById("admin-filter-date").value || getTodayISO();
   const listEl = document.getElementById("admin-bookings-list");
@@ -2040,7 +2161,10 @@ async function loadAdminBookings({ silencioso = false } = {}) {
   });
 
   listEl.querySelectorAll(".saldo-booking-btn").forEach((btn) => {
-    btn.addEventListener("click", () => collectBalance(Number(btn.dataset.id), btn));
+    btn.addEventListener("click", () => {
+      const item = currentAdminBookings.find((b) => Number(b.id) === Number(btn.dataset.id));
+      if (item) collectBalance(Number(item.id), saldoDe(item), btn);
+    });
   });
 
   listEl.querySelectorAll(".delete-booking-btn").forEach((btn) => {
@@ -2049,10 +2173,8 @@ async function loadAdminBookings({ silencioso = false } = {}) {
 }
 
 // El cliente pagó la mitad en línea y entrega el resto en el club.
-async function collectBalance(id, btn) {
-  const item = currentAdminBookings.find((b) => Number(b.id) === id);
-  if (!item) return;
-  if (!window.confirm(`¿Ya recibiste ${formatMoney(saldoDe(item))} en el club?`)) return;
+async function collectBalance(id, saldo, btn) {
+  if (!window.confirm(`¿Ya recibiste ${formatMoney(saldo)} en el club?`)) return;
   setBusy(btn, true);
   const { error } = await supabase.rpc("admin_registrar_saldo", { p_reserva_id: id });
   setBusy(btn, false);

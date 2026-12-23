@@ -1001,6 +1001,25 @@ select:focus {
   color: #78350f;
 }
 
+.booking-tag.devolver {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #f87171;
+}
+
+.pending-list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.pending-list:empty {
+  display: none;
+}
+
+.pending-ref {
+  overflow-wrap: anywhere;
+}
+
 .booking-tag.asistio {
   background-color: var(--surface);
   border: 1px solid var(--border);

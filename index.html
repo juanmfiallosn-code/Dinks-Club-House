@@ -34,7 +34,7 @@
   />
   <link rel="icon" type="image/png" href="./assets/img/favicon.png" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261233b" />
+  <link rel="stylesheet" href="./styles.css?v=20261234a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -342,6 +342,17 @@
             <a href="#inicio" class="btn btn-outline">Ver sitio público</a>
             <button type="button" id="logout-btn" class="btn btn-dark">Cerrar sesión</button>
           </div>
+        </div>
+
+        <!-- Saldos por cobrar y pagos por revisar, de cualquier fecha -->
+        <div id="admin-pending" class="card hidden">
+          <div class="admin-list-header">
+            <div>
+              <h3>Pendientes</h3>
+              <p id="admin-pending-summary" class="muted"></p>
+            </div>
+          </div>
+          <div id="admin-pending-list" class="bookings-list pending-list"></div>
         </div>
 
         <!-- Escáner de QR de clientes -->
@@ -795,6 +806,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261233b"></script>
+  <script type="module" src="./app.js?v=20261234a"></script>
 </body>
 </html>
