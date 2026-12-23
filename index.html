@@ -34,8 +34,8 @@
   />
   <link rel="icon" type="image/png" href="./assets/img/favicon.png" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <script src="./animar.js?v=20261235a"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261235a" />
+  <script src="./animar.js?v=20261235b"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261235b" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -122,16 +122,18 @@
         </div>
 
         <div class="info-cards">
-          <article class="card stat-card">
+          <article class="card stat-card stat-card-link">
             <span class="stat-number" id="stat-padel">4</span>
-            <h3>Canchas de Pádel</h3>
+            <h3><a href="#disponibilidad" data-ver-deporte="padel">Canchas de Pádel</a></h3>
             <p>Superficie profesional e iluminación LED para jugar de día o de noche.</p>
+            <span class="stat-more" aria-hidden="true">Ver horarios <span>→</span></span>
           </article>
 
-          <article class="card stat-card">
+          <article class="card stat-card stat-card-link">
             <span class="stat-number" id="stat-pickleball">2</span>
-            <h3>Canchas de Pickleball</h3>
+            <h3><a href="#disponibilidad" data-ver-deporte="pickleball">Canchas de Pickleball</a></h3>
             <p>Medidas reglamentarias y zona cómoda para partidos dinámicos.</p>
+            <span class="stat-more" aria-hidden="true">Ver horarios <span>→</span></span>
           </article>
 
           <article class="card stat-card">
@@ -220,7 +222,7 @@
         </div>
 
         <div id="availability-status" class="status-banner hidden"></div>
-        <div id="availability-grid" class="courts-grid"></div>
+        <div id="availability-grid" class="courts-grid" tabindex="-1"></div>
       </div>
     </section>
 
@@ -807,6 +809,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261235a"></script>
+  <script type="module" src="./app.js?v=20261235b"></script>
 </body>
 </html>

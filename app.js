@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261235a";
+} from "./config.js?v=20261235b";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -722,6 +722,21 @@ function setupAvailabilitySection() {
       pill.classList.add("active");
       selectedSport = pill.dataset.sport;
       loadPublicAvailability();
+    });
+  });
+
+  // Tarjetas "Canchas de Pádel / Pickleball": filtran ese deporte y bajan
+  // hasta sus canchas.
+  document.querySelectorAll("[data-ver-deporte]").forEach((enlace) => {
+    enlace.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // abrir en otra pestaña
+      e.preventDefault();
+      document
+        .querySelector(`.filter-pills .pill[data-sport="${enlace.dataset.verDeporte}"]`)
+        .click();
+      const grid = document.getElementById("availability-grid");
+      grid.focus({ preventScroll: true });
+      grid.scrollIntoView({ behavior: REDUCED_MOTION.matches ? "auto" : "smooth", block: "start" });
     });
   });
 

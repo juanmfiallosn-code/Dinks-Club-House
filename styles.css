@@ -465,6 +465,56 @@ a {
   font-size: 1.08rem;
 }
 
+/* Toda la tarjeta es un enlace a los horarios de ese deporte */
+.stat-card-link {
+  position: relative;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-out);
+}
+
+.stat-card-link a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.stat-card-link a:focus-visible {
+  outline: none;
+}
+
+.stat-card-link a:focus-visible::after {
+  outline: 3px solid var(--brand-blue);
+  outline-offset: 2px;
+}
+
+.stat-more {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brand-blue);
+}
+
+.stat-more span {
+  display: inline-block;
+  transition: transform 0.18s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .stat-card-link:hover {
+    border-color: var(--lime-hover);
+    transform: translateY(-3px);
+  }
+
+  .stat-card-link:hover .stat-more span {
+    transform: translateX(4px);
+  }
+}
+
+.stat-card-link:active {
+  transform: scale(0.98);
+}
+
 .stat-card p {
   margin: 0;
   color: var(--text-muted);
@@ -620,6 +670,8 @@ select:focus {
 }
 
 .courts-grid {
+  scroll-margin-top: 92px; /* alto del encabezado fijo */
+  outline: none;
   display: grid;
   grid-template-columns: 1fr;
   gap: 18px;
