@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261235b";
+} from "./config.js?v=20261236a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -214,6 +214,8 @@ const ERROR_MESSAGES = {
   HORARIO_FUERA_DE_SERVICIO: "Ese horario está fuera del horario del club.",
   HORARIO_PASADO: "Ese horario ya pasó. Elige otro.",
   FECHA_MUY_LEJANA: "Todavía no se puede reservar con tanta anticipación.",
+  CLUB_CERRADO: "El club está cerrado en ese horario. Elige otro.",
+  CIERRE_INVALIDO: "Revisa las fechas, las horas y las canchas del cierre.",
   DEMASIADOS_APARTADOS:
     "Apartaste muchos horarios sin pagarlos. Espera un rato o escríbenos por WhatsApp.",
   LIMITE_RETENCIONES: "Ya tienes horarios apartados. Págalos o libéralos antes de apartar otro.",
@@ -517,6 +519,7 @@ async function loadPublicAvailability() {
   }
 
   let occupiedSlots = [];
+  let cierres = [];
 
   if (!supabase) {
     statusEl.textContent =
@@ -524,12 +527,22 @@ async function loadPublicAvailability() {
     statusEl.classList.remove("hidden");
   } else {
     // SOLO consulta la vista pública sin datos personales de clientes
-    const { data, error } = await supabase
-      .from("disponibilidad_publica")
-      .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta")
-      .eq("fecha", fecha);
+    const [{ data, error }, respuestaCierres] = await Promise.all([
+      supabase
+        .from("disponibilidad_publica")
+        .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta")
+        .eq("fecha", fecha),
+      supabase
+        .from("cierres")
+        .select("id, hora_inicio, hora_fin, canchas, motivo")
+        .lte("fecha_inicio", fecha)
+        .gte("fecha_fin", fecha)
+        .order("hora_inicio", { ascending: true, nullsFirst: true })
+    ]);
 
     if (requestId !== availabilityRequest) return; // llegó una respuesta más nueva
+    // Si falla (o falta la migración) se sigue sin cierres: el servidor los exige.
+    cierres = Array.isArray(respuestaCierres.data) ? respuestaCierres.data : [];
 
     if (error) {
       console.error("Error consultando disponibilidad:", error);
@@ -543,7 +556,49 @@ async function loadPublicAvailability() {
     }
   }
 
-  renderAvailabilityGrid(fecha, occupiedSlots);
+  renderClosureBanner(cierres);
+  renderAvailabilityGrid(fecha, occupiedSlots, cierres);
+}
+
+// "todas las canchas", "canchas de pádel" o la lista de canchas de un cierre.
+function closureCourtsLabel(canchas) {
+  if (!canchas) return "Todas las canchas";
+  const ids = canchas.map(Number);
+  const elegidas = courtsCache.filter((c) => ids.includes(c.id));
+  if (elegidas.length === courtsCache.length) return "Todas las canchas";
+  for (const tipo of ["padel", "pickleball"]) {
+    const delTipo = courtsCache.filter((c) => c.tipo === tipo);
+    if (delTipo.length === elegidas.length && elegidas.every((c) => c.tipo === tipo)) {
+      return `Canchas de ${getSportLabel(tipo)}`;
+    }
+  }
+  return elegidas.map(courtLabel).join(", ") || "Canchas inactivas";
+}
+
+const closureHoursLabel = (c) =>
+  c.hora_inicio ? `de ${normalizeTime(c.hora_inicio)} a ${normalizeTime(c.hora_fin)}` : "todo el día";
+
+function renderClosureBanner(cierres) {
+  const banner = document.getElementById("closure-banner");
+  const visibles = cierres.filter(
+    (c) =>
+      !c.canchas ||
+      courtsCache.some(
+        (court) =>
+          c.canchas.map(Number).includes(court.id) &&
+          (selectedSport === "all" || court.tipo === selectedSport)
+      )
+  );
+  banner.replaceChildren(
+    ...visibles.map((c) => {
+      const p = document.createElement("p");
+      const titulo = document.createElement("strong");
+      titulo.textContent = c.motivo ? `Cerrado: ${c.motivo}` : "Cerrado";
+      p.append(titulo, ` · ${closureCourtsLabel(c.canchas)}, ${closureHoursLabel(c)}`);
+      return p;
+    })
+  );
+  banner.classList.toggle("hidden", !visibles.length);
 }
 
 // Cuando vence la retención de otro usuario, el horario se libera solo: se
@@ -599,7 +654,7 @@ function setupAvailabilityRealtime() {
 
 // Construye la cuadrícula una vez por fecha/filtro; después solo actualiza el
 // estado de cada botón para que los cambios se animen sin recargar.
-function renderAvailabilityGrid(fecha, occupiedSlots) {
+function renderAvailabilityGrid(fecha, occupiedSlots, cierres = []) {
   const gridEl = document.getElementById("availability-grid");
   const filteredCourts =
     selectedSport === "all"
@@ -670,6 +725,15 @@ function renderAvailabilityGrid(fecha, occupiedSlots) {
       estado = "mio";
     } else if (match) {
       estado = match.estado === "retenido" ? "retenido" : "ocupado";
+    } else if (
+      cierres.some(
+        (c) =>
+          (!c.canchas || c.canchas.map(Number).includes(courtId)) &&
+          (!c.hora_inicio ||
+            (timeToMinutes(c.hora_inicio) < slotEnd && timeToMinutes(c.hora_fin) > slotStart))
+      )
+    ) {
+      estado = "cerrado";
     }
     setSlotState(btn, estado);
   });
@@ -679,6 +743,7 @@ const SLOT_LABELS = {
   disponible: "Disponible",
   retenido: "Retenido",
   ocupado: "Ocupado",
+  cerrado: "Cerrado",
   mio: "Tuyo · pagar",
   pasado: "No disponible",
   cargando: "Apartando…"
@@ -2069,9 +2134,217 @@ async function resolvePayment(id, btn) {
   loadPendientes();
 }
 
+// ---------- Cierres del club ----------
+const closureDatesLabel = (c) =>
+  c.fecha_inicio === c.fecha_fin
+    ? formatDateReadable(c.fecha_inicio)
+    : `Del ${formatDateReadable(c.fecha_inicio)} al ${formatDateReadable(c.fecha_fin)}`;
+
+function affectedListHtml(reservas) {
+  return `<ul class="affected-list">${reservas
+    .map((r) => {
+      const court = courtsCache.find((c) => c.id === Number(r.cancha_id));
+      const cliente = [r.nombre || "Sin nombre registrado", r.telefono, r.email]
+        .filter(Boolean)
+        .join(" · ");
+      return `<li><strong>${escapeHtml(formatDateReadable(r.fecha))} · ${escapeHtml(
+        r.hora_inicio
+      )}–${escapeHtml(r.hora_fin)} · ${escapeHtml(
+        court ? courtLabel(court) : `Cancha #${Number(r.cancha_id)}`
+      )}</strong><br />${escapeHtml(cliente)}${r.estado === "retenido" ? " · <em>pagando ahora</em>" : ""}</li>`;
+    })
+    .join("")}</ul>`;
+}
+
+let cierresMostrados = null;
+async function loadCierres() {
+  const box = document.getElementById("admin-closures");
+  const { data, error } = await supabase.rpc("admin_cierres");
+  if (error) {
+    // Sin la migración 20261229000000 la sección no se muestra.
+    if (error.code !== "PGRST202") console.error("Error cargando cierres:", error);
+    if (error.code === "PGRST202" || cierresMostrados === null) box.classList.add("hidden");
+    return;
+  }
+  const firma = JSON.stringify(data);
+  if (firma === cierresMostrados) return;
+  cierresMostrados = firma;
+  box.classList.remove("hidden");
+
+  const list = document.getElementById("closures-list");
+  list.innerHTML = (data || [])
+    .map((c) => {
+      const n = c.reservas.length;
+      return `
+        <div class="booking-item">
+          <div class="booking-item-top">
+            <strong>${escapeHtml(closureDatesLabel(c))}, ${escapeHtml(closureHoursLabel(c))}</strong>
+            <span class="booking-tags"><span class="booking-tag bloqueo">Cerrado</span></span>
+          </div>
+          <div class="booking-meta">${escapeHtml(closureCourtsLabel(c.canchas))}${
+        c.motivo ? ` · ${escapeHtml(c.motivo)}` : ""
+      }</div>
+          ${
+            n
+              ? `<details class="closure-pending" data-cierre="${Number(c.id)}"><summary>${n} ${
+                  n === 1 ? "reserva sigue en pie" : "reservas siguen en pie"
+                }: avísales</summary>${affectedListHtml(c.reservas)}</details>`
+              : ""
+          }
+          <div class="booking-actions">
+            <button type="button" class="btn btn-outline btn-sm" data-quitar-cierre="${Number(c.id)}">Volver a abrir</button>
+          </div>
+        </div>`;
+    })
+    .join("");
+
+  list.querySelectorAll("[data-quitar-cierre]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!window.confirm("¿Volver a abrir? Los clientes podrán reservar en esas fechas de nuevo.")) return;
+      setBusy(btn, true);
+      const { error: err } = await supabase.rpc("admin_quitar_cierre", {
+        p_cierre_id: Number(btn.dataset.quitarCierre)
+      });
+      setBusy(btn, false);
+      if (err) return toast(errorMessage(err, "No se pudo volver a abrir."), "error");
+      toast("Listo: ya se puede reservar de nuevo.", "success");
+      loadCierres();
+      loadPublicAvailability();
+    });
+  });
+}
+
+function setupCierres() {
+  const el = (id) => document.getElementById(id);
+  const form = el("closure-form");
+  const feedback = el("closure-feedback");
+  const affected = el("closure-affected");
+  const submit = el("closure-submit");
+  let revisado = null; // datos ya revisados con el admin: el siguiente toque cierra
+
+  const { apertura, cierre } = weeklyRange();
+  const horas = [];
+  for (let t = apertura; t <= cierre; t += 30) horas.push(minutesToTime(t));
+  const opciones = (lista) => lista.map((h) => `<option value="${h}">${h}</option>`).join("");
+  el("closure-start").innerHTML = opciones(horas.slice(0, -1));
+  el("closure-end").innerHTML = opciones(horas.slice(1));
+  el("closure-end").value = horas.at(-1);
+
+  const reiniciar = () => {
+    revisado = null;
+    affected.classList.add("hidden");
+    affected.innerHTML = "";
+    submit.textContent = "Cerrar";
+    hideMessage(feedback);
+  };
+  const fechasIniciales = () => {
+    const hoy = getTodayISO();
+    ["closure-from", "closure-to"].forEach((id) => {
+      el(id).min = hoy;
+      el(id).value = hoy;
+    });
+  };
+  fechasIniciales();
+
+  form.addEventListener("input", reiniciar);
+  el("closure-from").addEventListener("change", () => {
+    const desde = el("closure-from").value;
+    el("closure-to").min = desde || getTodayISO();
+    if (desde && el("closure-to").value < desde) el("closure-to").value = desde;
+  });
+  el("closure-all-day").addEventListener("change", (e) => {
+    el("closure-hours").classList.toggle("hidden", e.target.checked);
+  });
+  el("closure-scope").addEventListener("change", (e) => {
+    const box = el("closure-courts");
+    const elegir = e.target.value === "custom";
+    box.classList.toggle("hidden", !elegir);
+    if (elegir) {
+      box.querySelectorAll("label").forEach((l) => l.remove());
+      box.insertAdjacentHTML(
+        "beforeend",
+        courtsCache
+          .map(
+            (c) =>
+              `<label class="check-row"><input type="checkbox" value="${Number(c.id)}" /> ${escapeHtml(courtLabel(c))}</label>`
+          )
+          .join("")
+      );
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const todoElDia = el("closure-all-day").checked;
+    const alcance = el("closure-scope").value;
+    const canchas =
+      alcance === "all"
+        ? null
+        : alcance === "custom"
+          ? [...el("closure-courts").querySelectorAll("input:checked")].map((i) => Number(i.value))
+          : courtsCache.filter((c) => c.tipo === alcance).map((c) => c.id);
+    const datos = {
+      p_fecha_inicio: el("closure-from").value,
+      p_fecha_fin: el("closure-to").value,
+      p_hora_inicio: todoElDia ? null : el("closure-start").value,
+      p_hora_fin: todoElDia ? null : el("closure-end").value,
+      p_canchas: canchas
+    };
+
+    if (!datos.p_fecha_inicio || !datos.p_fecha_fin) return showMessage(feedback, "Elige las fechas.");
+    if (datos.p_fecha_fin < datos.p_fecha_inicio || datos.p_fecha_fin < getTodayISO()) {
+      return showMessage(feedback, "La fecha final no puede ser anterior al inicio ni a hoy.");
+    }
+    if (!todoElDia && datos.p_hora_fin <= datos.p_hora_inicio) {
+      return showMessage(feedback, "La hora final debe ser después de la hora de inicio.");
+    }
+    if (canchas && !canchas.length) return showMessage(feedback, "Elige al menos una cancha.");
+    hideMessage(feedback);
+
+    // Primer toque: muestra a quién hay que avisar. Segundo toque: cierra.
+    const firma = JSON.stringify(datos);
+    if (revisado !== firma) {
+      setBusy(submit, true);
+      const { data, error } = await supabase.rpc("admin_revisar_cierre", datos);
+      setBusy(submit, false);
+      if (error) return showMessage(feedback, errorMessage(error, "No se pudo revisar el cierre."));
+      const n = (data || []).length;
+      const resumen = `${closureDatesLabel({ fecha_inicio: datos.p_fecha_inicio, fecha_fin: datos.p_fecha_fin })}, ${closureHoursLabel({ hora_inicio: datos.p_hora_inicio, hora_fin: datos.p_hora_fin })}. ${closureCourtsLabel(canchas)}.`;
+      affected.innerHTML = `<p><strong>${escapeHtml(resumen)}</strong></p>${
+        n
+          ? `<p>Ya hay ${n} ${n === 1 ? "reserva" : "reservas"}. <strong>No se cancelan solas</strong>: avísales tú.</p>${affectedListHtml(data)}`
+          : "<p>No hay reservas en ese horario.</p>"
+      }`;
+      affected.classList.remove("hidden");
+      submit.textContent = "Confirmar cierre";
+      revisado = firma;
+      return;
+    }
+
+    setBusy(submit, true);
+    const { error } = await supabase.rpc("admin_crear_cierre", {
+      ...datos,
+      p_motivo: el("closure-reason").value.trim() || null
+    });
+    setBusy(submit, false);
+    if (error) return showMessage(feedback, errorMessage(error, "No se pudo cerrar."));
+    form.reset();
+    reiniciar();
+    fechasIniciales();
+    el("closure-end").value = horas.at(-1);
+    el("closure-hours").classList.add("hidden");
+    el("closure-courts").classList.add("hidden");
+    el("closure-details").open = false;
+    toast("Cierre guardado. Nadie podrá reservar en ese horario.", "success");
+    loadCierres();
+    loadPublicAvailability();
+  });
+}
+
 async function loadAdminBookings({ silencioso = false } = {}) {
   if (!supabase) return;
   loadPendientes();
+  loadCierres();
 
   const filterDate = document.getElementById("admin-filter-date").value || getTodayISO();
   const listEl = document.getElementById("admin-bookings-list");
@@ -2282,6 +2555,7 @@ async function hasClientOverlap(canchaId, fecha, horaInicio, horaFin, excludeId 
 
 function setupAdminPanel() {
   populateTimeSelects();
+  setupCierres();
 
   const today = getTodayISO();
   const bookingDate = document.getElementById("booking-date");

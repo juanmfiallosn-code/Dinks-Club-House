@@ -20,6 +20,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - CRUD de registros en la tabla `reservas`: crear, editar y eliminar **reservas de clientes** o **bloqueos** (mantenimiento/torneo), con cancha, fecha, hora inicio/fin (intervalos de 30 min), nombre y teléfono opcionales.
 - Listado de registros filtrado por fecha.
 - **Pendientes** (`loadPendientes`): saldos por cobrar y pagos que no confirmaron una reserva, de cualquier fecha (RPC `admin_pendientes`; `admin_resolver_pago` solo marca `pagos.resuelto_en`, no devuelve dinero). Sin la migración, la sección queda oculta.
+- **Cerrar el club** (`setupCierres`, `loadCierres`): cierres por días u horas y por cancha en la tabla `cierres` (motivo público). Un trigger en `reservas` rechaza reservas web nuevas con `CLUB_CERRADO`; las existentes no se tocan y el admin puede crear a mano. RPC `admin_revisar_cierre`, `admin_crear_cierre`, `admin_cierres`, `admin_quitar_cierre`. Sin la migración, la sección queda oculta.
 - Validación de traslapes en cliente (`hasClientOverlap`) y manejo del error de PostgreSQL `23P01` (restricción `EXCLUDE` llamada `sin_traslapes`) en servidor.
 
 **Modo demostración**: si `SUPABASE_CONFIG` está vacío, la app genera canchas locales desde `BUSINESS_CONFIG.canchas`, muestra todo como disponible y desactiva login y reservas.
@@ -106,6 +107,7 @@ Dinks-Club-House/
 │   ├── migrations/20261226000000_pago_mitad.sql  # Pagar la mitad en línea y saldo en el club
 │   ├── migrations/20261227000000_seguridad.sql  # Límite de apartados sin pagar y tope del monto acreditado
 │   ├── migrations/20261228000000_pendientes.sql  # Saldos por cobrar y pagos por revisar en el panel
+│   ├── migrations/20261229000000_cierres.sql  # Cerrar el club por días u horas
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
 │       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva
@@ -179,7 +181,7 @@ Abrir `http://localhost:8080` (o el puerto que indique `serve`). Panel admin: `h
 **Comprobación rápida de sintaxis** (no hay tests):
 
 ```bash
-node --check app.js && node --check config.js
+for f in app config; do node --input-type=module --check < $f.js; done
 ```
 
 ## Convenciones para futuros cambios

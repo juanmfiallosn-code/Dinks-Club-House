@@ -34,8 +34,8 @@
   />
   <link rel="icon" type="image/png" href="./assets/img/favicon.png" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <script src="./animar.js?v=20261235b"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261235b" />
+  <script src="./animar.js?v=20261236a"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261236a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -222,6 +222,7 @@
         </div>
 
         <div id="availability-status" class="status-banner hidden"></div>
+        <div id="closure-banner" class="status-banner closure-banner hidden" role="status"></div>
         <div id="availability-grid" class="courts-grid" tabindex="-1"></div>
       </div>
     </section>
@@ -388,6 +389,72 @@
 
           <div id="scan-status" class="form-message hidden" role="status"></div>
           <div id="scan-result" class="scan-result" aria-live="polite"></div>
+        </div>
+
+        <!-- Cerrar el club por días u horas -->
+        <div id="admin-closures" class="card scanner-card hidden">
+          <div class="admin-list-header">
+            <div>
+              <h3>Cerrar el club</h3>
+              <p class="muted">Nadie podrá reservar en línea en esas fechas. Las reservas que ya existen no se cancelan.</p>
+            </div>
+          </div>
+
+          <div id="closures-list" class="bookings-list pending-list"></div>
+
+          <details id="closure-details" class="closure-details">
+            <summary class="btn btn-outline btn-sm">Nuevo cierre</summary>
+            <form id="closure-form" class="form-stack" novalidate>
+              <div class="field-row">
+                <div class="field">
+                  <label for="closure-from">Desde el día</label>
+                  <input type="date" id="closure-from" required />
+                </div>
+                <div class="field">
+                  <label for="closure-to">Hasta el día</label>
+                  <input type="date" id="closure-to" required />
+                </div>
+              </div>
+
+              <label class="check-row">
+                <input type="checkbox" id="closure-all-day" checked /> Todo el día
+              </label>
+              <div id="closure-hours" class="field-row hidden">
+                <div class="field">
+                  <label for="closure-start">Desde las</label>
+                  <select id="closure-start"></select>
+                </div>
+                <div class="field">
+                  <label for="closure-end">Hasta las</label>
+                  <select id="closure-end"></select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="closure-scope">Canchas</label>
+                <select id="closure-scope">
+                  <option value="all">Todas</option>
+                  <option value="padel">Solo pádel</option>
+                  <option value="pickleball">Solo pickleball</option>
+                  <option value="custom">Elegir canchas…</option>
+                </select>
+              </div>
+              <fieldset id="closure-courts" class="closure-courts hidden">
+                <legend class="sr-only">Canchas que cierran</legend>
+              </fieldset>
+
+              <div class="field">
+                <label for="closure-reason">Motivo (opcional, lo verán los clientes)</label>
+                <input type="text" id="closure-reason" maxlength="60" autocomplete="off" placeholder="Ej. Feriado, Torneo, Mantenimiento" />
+              </div>
+
+              <div id="closure-feedback" class="form-message hidden" role="status"></div>
+              <div id="closure-affected" class="closure-affected hidden"></div>
+              <div class="form-actions">
+                <button type="submit" id="closure-submit" class="btn btn-primary">Cerrar</button>
+              </div>
+            </form>
+          </details>
         </div>
 
         <div class="admin-layout">
@@ -809,6 +876,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261235b"></script>
+  <script type="module" src="./app.js?v=20261236a"></script>
 </body>
 </html>
