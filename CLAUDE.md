@@ -95,6 +95,7 @@ Dinks-Club-House/
 ├── config.js    # Supabase, modo de pago, proveedores OAuth y datos del negocio
 ├── privacidad.html  # Política de privacidad (enlazada en footer y registro; la pide Google)
 ├── robots.txt, sitemap.xml  # Para buscadores (no mencionar ahí la ruta del panel)
+├── favicon.ico  # Icono 16, 32 y 48 px (derivado de logo-icono.png, como favicon.png de 192 px)
 ├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com
 ├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y PixelPay
 ├── supabase/
