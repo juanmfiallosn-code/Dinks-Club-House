@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261239a";
+} from "./config.js?v=20261240a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -155,8 +155,15 @@ function getSportTitle(tipo) {
   return tipo === "pickleball" ? "Pickleball" : "Pádel";
 }
 
+// Nombre propio y característica de una cancha (config.js), si los tiene.
+function courtDetails(court) {
+  return BUSINESS_CONFIG.detallesCanchas?.[`${court?.tipo}-${court?.numero}`] || {};
+}
+
 function courtLabel(court) {
-  return court ? `Cancha ${court.numero} · ${getSportTitle(court.tipo)}` : "Cancha";
+  if (!court) return "Cancha";
+  const { nombre } = courtDetails(court);
+  return `Cancha ${court.numero}${nombre ? ` ${nombre}` : ""} · ${getSportTitle(court.tipo)}`;
 }
 
 function buildWhatsAppUrl(message) {
@@ -654,6 +661,8 @@ function setupAvailabilityRealtime() {
 
 // Construye la cuadrícula una vez por fecha/filtro; después solo actualiza el
 // estado de cada botón para que los cambios se animen sin recargar.
+const SOL_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>`;
+
 function renderAvailabilityGrid(fecha, occupiedSlots, cierres = []) {
   const gridEl = document.getElementById("availability-grid");
   const filteredCourts =
@@ -674,6 +683,7 @@ function renderAvailabilityGrid(fecha, occupiedSlots, cierres = []) {
     gridEl.innerHTML = filteredCourts
       .map((court) => {
         const dur = durationFor(court.tipo);
+        const { caracteristica } = courtDetails(court);
         const slots = slotsFor(court.tipo, fecha).map(
           (start) => `
             <button type="button" class="slot-btn" data-court="${court.id}" data-start="${start}">
@@ -686,10 +696,17 @@ function renderAvailabilityGrid(fecha, occupiedSlots, cierres = []) {
         return `
           <article class="card court-card">
             <div class="court-card-header">
-              <h3>Cancha ${escapeHtml(String(court.numero))} · ${getSportTitle(court.tipo)}</h3>
-              <span class="court-type-tag">${formatDuration(dur)} · ${formatPrecioCorto(
-                priceFor(court.tipo)
-              )}</span>
+              <h3>${escapeHtml(courtLabel(court))}</h3>
+              <div class="court-tags">
+                ${
+                  caracteristica
+                    ? `<span class="court-type-tag court-feature-tag">${SOL_SVG}${escapeHtml(caracteristica)}</span>`
+                    : ""
+                }
+                <span class="court-type-tag">${formatDuration(dur)} · ${formatPrecioCorto(
+                  priceFor(court.tipo)
+                )}</span>
+              </div>
             </div>
             <div class="slots-grid">${slots.join("")}</div>
           </article>
@@ -1006,7 +1023,10 @@ function startHold(info) {
 
   const court = courtsCache.find((c) => c.id === info.courtId);
   const fin = info.start + durationFor(court?.tipo);
-  document.getElementById("hold-summary").textContent = `${courtLabel(court)} · ${formatDateReadable(
+  const { caracteristica } = courtDetails(court);
+  document.getElementById("hold-summary").textContent = `${courtLabel(court)}${
+    caracteristica ? ` (${caracteristica.toLowerCase()})` : ""
+  } · ${formatDateReadable(
     info.fecha
   )} · ${minutesToTime(info.start)}–${minutesToTime(fin)} · ${formatMoney(info.monto)}`;
 
@@ -2912,7 +2932,7 @@ function renderClient(client) {
       (r) => `
       <div class="mini-booking">
         <div>
-          <strong>Cancha ${Number(r.cancha_numero)} · ${getSportTitle(r.cancha_tipo)}</strong>
+          <strong>${escapeHtml(courtLabel({ numero: Number(r.cancha_numero), tipo: r.cancha_tipo }))}</strong>
           <span class="muted small">${escapeHtml(r.hora_inicio)}–${escapeHtml(r.hora_fin)}${
         r.gratis
           ? " · Juego gratis"

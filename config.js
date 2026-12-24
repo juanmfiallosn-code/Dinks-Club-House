@@ -53,6 +53,11 @@ export const BUSINESS_CONFIG = {
     pickleball: 2
   },
 
+  // Canchas con nombre propio o alguna característica: "deporte-número".
+  detallesCanchas: {
+    "padel-4": { nombre: "Estadio", caracteristica: "Sin techo" }
+  },
+
   // Horario por día (0 = domingo … 6 = sábado), formato 24 horas "HH:MM".
   // Debe coincidir con la tabla `horarios` en Supabase.
   horario: {

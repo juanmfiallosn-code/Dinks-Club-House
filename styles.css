@@ -692,6 +692,7 @@ select:focus {
 
 .court-card-header {
   display: flex;
+  flex-wrap: wrap; /* si no caben, las etiquetas bajan */
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -705,7 +706,23 @@ select:focus {
   font-size: 1.1rem;
 }
 
+.court-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.court-type-tag.court-feature-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #3f6212;
+  background-color: var(--lime-soft);
+  border-color: var(--lime-hover);
+}
+
 .court-type-tag {
+  white-space: nowrap;
   font-size: 0.78rem;
   font-weight: 700;
   padding: 4px 10px;

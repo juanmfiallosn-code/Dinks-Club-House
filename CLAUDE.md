@@ -42,6 +42,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 
 **Arquitectura**:
 - `config.js` exporta `SUPABASE_CONFIG` (url + clave publicable/anon), `PAGO_CONFIG` (modo del pago en línea), `AUTH_CONFIG` (mostrar/ocultar Google y Apple), `ADMIN_CONFIG` (ruta secreta del panel) y `BUSINESS_CONFIG` (nombre, textos, canchas, `horario.porDia` + `zonaHoraria`, `precio` y `duracionMinutos` por deporte, `lealtad`, dirección, contacto, imágenes). Es la fuente de datos de negocio del frontend. Los valores que el servidor necesita viven en las tablas `ajustes` (precios, duraciones, minutos de retención, meta de pelotas, zona horaria) y `horarios` (apertura y cierre por día), y deben coincidir. Los turnos web se calculan con `slotsFor()` y el servidor los valida igual en `crear_retencion`.
+- `BUSINESS_CONFIG.detallesCanchas` ("deporte-número") da nombre propio y característica a una cancha (p. ej. pádel 4: Estadio, sin techo).
 - `app.js` es el único módulo de lógica. Flujo de arranque en `init()`:
   1. `hydrateBusinessInfo()` — vuelca `BUSINESS_CONFIG` en el DOM (atributos `data-bind="..."` e IDs específicos).
   2. `fetchCourts()` — carga canchas activas de Supabase (o fallback local) en `courtsCache`.
