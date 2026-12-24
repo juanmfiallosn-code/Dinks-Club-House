@@ -92,11 +92,11 @@ export const BUSINESS_CONFIG = {
   },
 
   // Ubicación
-  direccion: "Brisas de Altamira, conjunto a la gasolinera uno",
+  direccion: "Brisas de Altamira, conjunto a la gasolinera uno, Comayagua",
   mapaEmbedUrl:
-    "https://www.google.com/maps?q=Brisas+de+Altamira&output=embed",
+    "https://www.google.com/maps?q=Brisas+de+Altamira,+Comayagua,+Honduras&output=embed",
   mapaEnlace:
-    "https://www.google.com/maps/search/?api=1&query=Brisas+de+Altamira",
+    "https://www.google.com/maps/search/?api=1&query=Brisas+de+Altamira,+Comayagua,+Honduras",
 
   // Contacto y redes sociales
   whatsapp: {

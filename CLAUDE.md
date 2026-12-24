@@ -4,7 +4,7 @@ Guía de contexto del repositorio para Claude Code y para cualquier desarrollado
 
 ## 1. Qué hace la app actualmente
 
-Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de pádel y pickleball en Brisas de Altamira (Honduras). Tiene dos vistas en el mismo `index.html`:
+Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de pádel y pickleball en Brisas de Altamira, Comayagua (Honduras). Tiene dos vistas en el mismo `index.html`:
 
 **Vista pública** (por defecto):
 - Portada (hero), sección "El Club" con estadísticas (4 canchas de pádel, 2 de pickleball, tarifas por turno y horario por día), ubicación con mapa de Google embebido.
