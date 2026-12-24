@@ -94,6 +94,7 @@ Dinks-Club-House/
 ├── animar.js    # Oculta antes de pintar lo que entra con animación
 ├── config.js    # Supabase, modo de pago, proveedores OAuth y datos del negocio
 ├── privacidad.html  # Política de privacidad (enlazada en footer y registro; la pide Google)
+├── robots.txt, sitemap.xml  # Para buscadores (no mencionar ahí la ruta del panel)
 ├── CNAME        # Dominio de GitHub Pages: dinksclubhouse.com
 ├── SUPABASE_SETUP.md  # Pasos manuales en el dashboard de Supabase, Google, Apple y PixelPay
 ├── supabase/
@@ -153,6 +154,7 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 - **Correos**: Supabase Auth envía por SMTP de Resend (`reservas@dinksclubhouse.com`). El trigger `reservas_avisar_club` avisa al club de cada reserva web confirmada con `pg_net` y la API de Resend; la clave y el destinatario están en Supabase Vault (`resend_api_key`, `correo_avisos`), nunca en el repo. Prueba: `select public.probar_aviso_reserva();`. Al cliente solo le llega el recibo de PixelPay.
 - **Tiempo real**: disponibilidad y panel admin con Realtime Broadcast (canal público `disponibilidad`, requiere que Realtime permita canales públicos) y sondeo de respaldo cada 20 s. Pelotas del usuario con Realtime sobre `perfiles` (filtrado por RLS) y sondeo de respaldo cada 8 s.
 - **Caché del navegador**: `index.html` y `app.js` cargan `app.js`, `styles.css` y `config.js` con `?v=AAAAMMDDx`. Cambia ese valor en cada publicación para que los usuarios reciban la versión nueva.
+- **Datos estructurados**: el JSON-LD de `index.html` repite horario, teléfono y dirección de `config.js`; cámbialos en los dos.
 - **Galería corta**: solo 2 fotos reales; la vista aérea se repite en hero y galería.
 - **Sin tooling**: no hay `package.json`, linter, tests automatizados ni CI/CD; no se ve configuración de despliegue.
 - **Historial de git**: contiene la clave anon JWT antigua. Las claves anon/publicables son públicas por diseño, pero conviene rotarla si no se usa.

@@ -12,20 +12,83 @@
     content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://accounts.google.com/gsi/; frame-src https://www.google.com https://accounts.google.com/gsi/; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
   />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Dinks Club House | Pádel y Pickleball</title>
+  <title>Dinks Club House | Pádel y Pickleball en Honduras</title>
   <meta
     name="description"
-    content="Canchas de pádel y pickleball en Brisas de Altamira. Consulta disponibilidad en tiempo real y reserva en línea."
+    content="Dinks Club House, club de pádel y pickleball en Brisas de Altamira, Honduras. 4 canchas de pádel y 2 de pickleball. Mira los horarios y reserva en línea."
   />
   <link rel="canonical" href="https://dinksclubhouse.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://dinksclubhouse.com/" />
-  <meta property="og:title" content="Dinks Club House | Pádel y Pickleball" />
+  <meta property="og:title" content="Dinks Club House | Pádel y Pickleball en Honduras" />
   <meta
     property="og:description"
-    content="Canchas de pádel y pickleball en Brisas de Altamira. Consulta disponibilidad y reserva en línea."
+    content="Dinks Club House, club de pádel y pickleball en Brisas de Altamira, Honduras. 4 canchas de pádel y 2 de pickleball. Mira los horarios y reserva en línea."
   />
   <meta property="og:image" content="https://dinksclubhouse.com/assets/img/club-vista-aerea.jpg" />
+  <!-- Datos para Google. Si cambian horario, teléfono o dirección en config.js, cámbialos aquí. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://dinksclubhouse.com/#sitio",
+        "url": "https://dinksclubhouse.com/",
+        "name": "Dinks Club House",
+        "alternateName": [
+          "Dinks",
+          "Dinks Honduras"
+        ],
+        "inLanguage": "es"
+      },
+      {
+        "@type": "SportsActivityLocation",
+        "@id": "https://dinksclubhouse.com/#club",
+        "name": "Dinks Club House",
+        "alternateName": "Dinks",
+        "description": "Club de pádel y pickleball con 4 canchas de pádel y 2 de pickleball.",
+        "url": "https://dinksclubhouse.com/",
+        "image": [
+          "https://dinksclubhouse.com/assets/img/club-vista-aerea.jpg",
+          "https://dinksclubhouse.com/assets/img/club-ambiente.jpg"
+        ],
+        "logo": "https://dinksclubhouse.com/assets/img/logo-icono.png",
+        "telephone": "+50432017050",
+        "currenciesAccepted": "HNL",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Brisas de Altamira, conjunto a la gasolinera Uno",
+          "addressCountry": "HN"
+        },
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": [
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "opens": "06:00",
+            "closes": "23:30"
+          },
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": "Sunday",
+            "opens": "10:00",
+            "closes": "21:30"
+          }
+        ],
+        "sameAs": [
+          "https://www.instagram.com/dinksclubhouse.hn/"
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
