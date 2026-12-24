@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261240a";
+} from "./config.js?v=20261241a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -3138,4 +3138,43 @@ async function init() {
   restoreHold();
 }
 
-init();
+// ======================================================
+// SIEMPRE LA ÚLTIMA VERSIÓN
+// ======================================================
+// El navegador puede guardar index.html unos 10 minutos, y una pestaña puede
+// quedar abierta por días. Al abrir y al volver a la pestaña se compara el `?v=`
+// publicado con el de este archivo y, si cambió, se recarga una sola vez.
+const VERSION = new URL(import.meta.url).searchParams.get("v");
+let ultimaRevision = 0;
+
+async function buscarVersionNueva() {
+  if (!VERSION || Date.now() - ultimaRevision < 60000) return;
+  ultimaRevision = Date.now();
+  try {
+    const res = await fetch(`./?nc=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const publicada = (await res.text()).match(/app\.js\?v=(\w+)/)?.[1];
+    if (!publicada || publicada === VERSION) return;
+
+    // No interrumpir un pago, un formulario ni un horario que se está apartando.
+    const ocupado =
+      document.querySelector('dialog[open], .slot-btn[data-estado="cargando"]') ||
+      document.activeElement?.matches("input, select, textarea");
+    if (ocupado) {
+      ultimaRevision = 0; // se intenta de nuevo al volver a la pestaña
+      return;
+    }
+    if (sessionStorage.getItem("dinks_version") === publicada) return; // ya se intentó
+    sessionStorage.setItem("dinks_version", publicada);
+    window.location.reload();
+  } catch {
+    // Sin conexión o sin sessionStorage: se sigue con la versión actual.
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  // En el panel no se recarga solo: podría haber un registro a medio llenar.
+  if (!document.hidden && !isAdminRoute()) buscarVersionNueva();
+});
+
+init().finally(buscarVersionNueva);
