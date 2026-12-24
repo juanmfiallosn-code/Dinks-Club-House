@@ -108,6 +108,7 @@ Dinks-Club-House/
 │   ├── migrations/20261227000000_seguridad.sql  # Límite de apartados sin pagar y tope del monto acreditado
 │   ├── migrations/20261228000000_pendientes.sql  # Saldos por cobrar y pagos por revisar en el panel
 │   ├── migrations/20261229000000_cierres.sql  # Cerrar el club por días u horas
+│   ├── migrations/20261230000000_aviso_reserva.sql  # Correo al club por cada reserva web
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
 │       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva
@@ -149,7 +150,7 @@ Ramas: `main` (producción) y `claude/awesome-wozniak-mnfxbj` (trabajo).
 - **Pasos manuales pendientes**: ejecutar la migración, registrar el admin, activar el registro y SMTP propio, configurar Google y Apple y desplegar las funciones (ver `SUPABASE_SETUP.md`). **El frontend nuevo falla al leer la disponibilidad si se publica antes de ejecutar la migración.**
 - **Pagos tardíos**: si el pago llega después de vencer la retención y otro usuario tomó el horario, la reserva no se confirma y el pago queda como `conflicto_reembolsar`. El reembolso es manual.
 - **Turnos sueltos al cierre**: como los turnos van seguidos desde la apertura, el final del día queda sin turno web (pádel 22:30–23:30 de lunes a sábado y 20:30–21:30 el domingo; pickleball 23:00–23:30 y 21:00–21:30). El admin puede reservarlos a mano.
-- **Sin notificaciones**: no se envía correo ni WhatsApp al confirmar el pago; el usuario lo ve en el modal o en "Mis reservas".
+- **Correos**: Supabase Auth envía por SMTP de Resend (`reservas@dinksclubhouse.com`). El trigger `reservas_avisar_club` avisa al club de cada reserva web confirmada con `pg_net` y la API de Resend; la clave y el destinatario están en Supabase Vault (`resend_api_key`, `correo_avisos`), nunca en el repo. Prueba: `select public.probar_aviso_reserva();`. Al cliente solo le llega el recibo de PixelPay.
 - **Tiempo real**: disponibilidad y panel admin con Realtime Broadcast (canal público `disponibilidad`, requiere que Realtime permita canales públicos) y sondeo de respaldo cada 20 s. Pelotas del usuario con Realtime sobre `perfiles` (filtrado por RLS) y sondeo de respaldo cada 8 s.
 - **Caché del navegador**: `index.html` y `app.js` cargan `app.js`, `styles.css` y `config.js` con `?v=AAAAMMDDx`. Cambia ese valor en cada publicación para que los usuarios reciban la versión nueva.
 - **Galería corta**: solo 2 fotos reales; la vista aérea se repite en hero y galería.
