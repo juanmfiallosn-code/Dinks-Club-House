@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261236a";
+} from "./config.js?v=20261237a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -209,7 +209,7 @@ function loadScript(src) {
 // Traduce los códigos de error de las RPC a mensajes para el usuario.
 const ERROR_MESSAGES = {
   AUTH_REQUERIDA: "Inicia sesión para continuar.",
-  EMAIL_NO_VERIFICADO: "Verifica tu correo antes de reservar. Revisa tu bandeja de entrada.",
+  EMAIL_NO_VERIFICADO: "Verifica tu correo antes de reservar. Revisa tu bandeja de entrada y el correo no deseado.",
   CANCHA_INVALIDA: "Esa cancha no está disponible.",
   HORARIO_FUERA_DE_SERVICIO: "Ese horario está fuera del horario del club.",
   HORARIO_PASADO: "Ese horario ya pasó. Elige otro.",
@@ -1465,7 +1465,7 @@ function setupAccount() {
 
     if (error) {
       if (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message)) {
-        showMessage(msg, "Tu correo aún no está verificado. Revisa tu bandeja de entrada.");
+        showMessage(msg, "Tu correo aún no está verificado. Revisa tu bandeja de entrada y el correo no deseado.");
         resendBtn.classList.remove("hidden");
       } else {
         // Mensaje genérico: no revela si el correo existe
@@ -1546,7 +1546,7 @@ function setupAccount() {
       return showMessage(msg, errorMessage(error));
     }
     // Mismo mensaje exista o no la cuenta (evita enumerar usuarios)
-    showMessage(msg, "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.", true);
+    showMessage(msg, "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña. Revisa también el correo no deseado.", true);
     forgotForm.reset();
   });
 
