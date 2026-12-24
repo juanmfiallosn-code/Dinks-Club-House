@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261238a";
+} from "./config.js?v=20261239a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -1099,9 +1099,9 @@ function finishHold(resultado) {
     icon.className = "result-icon result-ok";
     title.textContent = "¡Reserva confirmada!";
     text.textContent = mitad
-      ? `Pagaste la mitad y sumaste 1 pelota. Recuerda pagar ${formatMoney(
+      ? `Pagaste la mitad. Recuerda pagar ${formatMoney(
           monto - mitadDe(monto)
-        )} en el local. Muestra tu QR al llegar.`
+        )} en el local. Muestra tu QR al llegar para sumar tu pelota.`
       : "Tu pago fue recibido y sumaste 1 pelota. Te esperamos en la cancha: muestra tu QR al llegar.";
     refreshProfileIfOpen();
   } else {
