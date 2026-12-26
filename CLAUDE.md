@@ -22,7 +22,7 @@ Sitio web de una sola página (SPA ligera) para **Dinks Club House**, club de p�
 - Listado de registros filtrado por fecha.
 - **Pendientes** (`loadPendientes`): saldos por cobrar y pagos que no confirmaron una reserva, de cualquier fecha (RPC `admin_pendientes`; `admin_resolver_pago` solo marca `pagos.resuelto_en`, no devuelve dinero). Sin la migración, la sección queda oculta.
 - **Cerrar el club** (`setupCierres`, `loadCierres`): cierres por días u horas y por cancha en la tabla `cierres` (motivo público). Un trigger en `reservas` rechaza reservas web nuevas con `CLUB_CERRADO`; las existentes no se tocan y el admin puede crear a mano. RPC `admin_revisar_cierre`, `admin_crear_cierre`, `admin_cierres`, `admin_quitar_cierre`. Sin la migración, la sección queda oculta.
-- **Clases por agendar** (`loadPaquetesAdmin`): paquetes pagados con fechas pendientes; el admin puede agendar por el cliente. Las clases salen en el listado del día con la etiqueta "Clase", y el formulario permite crear una a mano (aparta al entrenador).
+- **Clases por agendar** (`loadPaquetesAdmin`): paquetes pagados con fechas pendientes; el admin puede agendar por el cliente o eliminar las pendientes (`admin_eliminar_paquete`: vence el paquete, no borra pagos ni clases con fecha). Las clases salen en el listado del día con la etiqueta "Clase", y el formulario permite crear una a mano (aparta al entrenador).
 - Validación de traslapes en cliente (`hasClientOverlap`) y manejo del error de PostgreSQL `23P01` (restricción `EXCLUDE` llamada `sin_traslapes`) en servidor.
 
 **Modo demostración**: si `SUPABASE_CONFIG` está vacío, la app genera canchas locales desde `BUSINESS_CONFIG.canchas`, muestra todo como disponible y desactiva login y reservas.
@@ -118,6 +118,7 @@ Dinks-Club-House/
 │   ├── migrations/20261230000000_aviso_reserva.sql  # Correo al club por cada reserva web
 │   ├── migrations/20261231000000_pelota_pago_mitad.sql  # La pelota del pago de la mitad se suma al escanear
 │   ├── migrations/20270101000000_clases.sql  # Clases de pádel: tarifas, paquetes y agenda
+│   ├── migrations/20270102000000_eliminar_paquete.sql  # Eliminar clases pendientes desde el panel
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
 │       └── pixelpay-webhook/index.ts    # Verifica el aviso y confirma la reserva

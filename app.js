@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270101c";
+} from "./config.js?v=20270102a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -1740,12 +1740,30 @@ async function loadPaquetesAdmin() {
           ${paqueteLabel(p)} · Hasta el ${formatDateReadable(p.vence)}
         </div>
         <div class="booking-actions">
-          <button type="button" class="btn btn-outline btn-sm">Agendar por el cliente</button>
+          <button type="button" class="btn btn-outline btn-sm" data-agendar>Agendar por el cliente</button>
+          <button type="button" class="btn btn-dark btn-sm" data-eliminar>Eliminar</button>
         </div>`;
-      fila.querySelector("button").addEventListener("click", () => abrirAgenda(p, loadAdminBookings));
+      fila.querySelector("[data-agendar]").addEventListener("click", () => abrirAgenda(p, loadAdminBookings));
+      fila.querySelector("[data-eliminar]").addEventListener("click", (e) => eliminarPaquete(p, e.currentTarget));
       return fila;
     })
   );
+}
+
+async function eliminarPaquete(p, btn) {
+  const n = p.clases - p.agendadas;
+  const aviso = [
+    `¿Eliminar ${n === 1 ? "la clase pendiente" : `las ${n} clases pendientes`} de ${p.nombre || p.email || "este cliente"}?`,
+    `Ya ${n === 1 ? "está pagada" : "están pagadas"} y no podrá agendar${n === 1 ? "la" : "las"}. Esto no devuelve dinero y no se puede deshacer.`,
+    p.agendadas > 0 && "Las clases que ya tienen fecha se mantienen."
+  ];
+  if (!window.confirm(aviso.filter(Boolean).join("\n\n"))) return;
+  setBusy(btn, true);
+  const { error } = await supabase.rpc("admin_eliminar_paquete", { p_paquete_id: p.id });
+  setBusy(btn, false);
+  if (error) return toast(errorMessage(error, "No se pudo eliminar el paquete."), "error");
+  toast("Clases pendientes eliminadas.", "success");
+  loadPaquetesAdmin();
 }
 
 // ======================================================
