@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270101a";
+} from "./config.js?v=20270101b";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -2478,6 +2478,36 @@ const PAGOS_POR_REVISAR = {
   referencia_desconocida: ["Sin reserva", "No se encontró la reserva de este pago. Búscalo en PixelPay."]
 };
 
+// Las listas del panel vienen de RPC que no dicen si una reserva es clase: aquí
+// se agrega `clase` (texto del paquete, si tiene) a las filas que lo son.
+async function marcarClases(reservas, pagos = []) {
+  if (!tarifasClases.length) return;
+  const paquete = "es_clase, paquetes_clases(personas, clases)";
+  const marcar = (fila, info) => {
+    if (info?.es_clase) fila.clase = info.paquetes_clases ? paqueteLabel(info.paquetes_clases) : "Clase";
+  };
+  await Promise.all([
+    reservas.length &&
+      supabase
+        .from("reservas")
+        .select(`id, ${paquete}`)
+        .eq("es_clase", true)
+        .in("id", [...new Set(reservas.map((x) => x.id))])
+        .then(({ data }) =>
+          reservas.forEach((x) => marcar(x, data?.find((d) => Number(d.id) === Number(x.id))))
+        ),
+    pagos.length &&
+      supabase
+        .from("pagos")
+        .select(`id, reservas(${paquete})`)
+        .in("id", pagos.map((x) => x.id))
+        .then(({ data }) =>
+          pagos.forEach((x) => marcar(x, data?.find((d) => Number(d.id) === Number(x.id))?.reservas))
+        )
+  ]);
+}
+const CLASE_TAG = `<span class="booking-tag reserva">Clase</span>`;
+
 // Saldos por cobrar y pagos por revisar, sin importar la fecha.
 let pendientesMostrados = null;
 async function loadPendientes() {
@@ -2490,13 +2520,15 @@ async function loadPendientes() {
     return;
   }
 
+  const saldos = data?.saldos || [];
+  const pagos = data?.pagos || [];
+  await marcarClases(saldos, pagos);
+
   // Si no cambió nada no se redibuja: evita perder un toque en un botón.
   const firma = JSON.stringify(data) + getTodayISO();
   if (firma === pendientesMostrados) return;
   pendientesMostrados = firma;
 
-  const saldos = data?.saldos || [];
-  const pagos = data?.pagos || [];
   box.classList.remove("hidden");
 
   const total = saldos.reduce((suma, s) => suma + Number(s.saldo), 0);
@@ -2516,7 +2548,8 @@ async function loadPendientes() {
     return `${cancha} · ${formatDateReadable(x.fecha)} · ${x.hora_inicio}–${x.hora_fin}`;
   };
   const cliente = (x) =>
-    escapeHtml([x.nombre || "Sin nombre registrado", x.telefono, x.email].filter(Boolean).join(" · "));
+    escapeHtml([x.nombre || "Sin nombre registrado", x.telefono, x.email].filter(Boolean).join(" · ")) +
+    (x.clase ? `<br />${escapeHtml(x.clase)}` : "");
   const hoy = getTodayISO();
 
   const htmlPagos = pagos.map((p) => {
@@ -2531,7 +2564,7 @@ async function loadPendientes() {
       <div class="booking-item">
         <div class="booking-item-top">
           <strong>${escapeHtml(monto)}${p.fecha ? ` · ${escapeHtml(horario(p))}` : ""}</strong>
-          <span class="booking-tags"><span class="booking-tag devolver">${etiqueta}</span></span>
+          <span class="booking-tags">${p.clase ? CLASE_TAG : ""}<span class="booking-tag devolver">${etiqueta}</span></span>
         </div>
         <div class="booking-meta">
           ${p.fecha ? `${cliente(p)}<br />` : ""}${detalle}<br />
@@ -2549,6 +2582,7 @@ async function loadPendientes() {
         <div class="booking-item-top">
           <strong>${escapeHtml(horario(s))}</strong>
           <span class="booking-tags">
+            ${s.clase ? CLASE_TAG : ""}
             ${s.fecha < hoy ? `<span class="booking-tag devolver">Ya pasó</span>` : ""}
             ${s.fecha === hoy ? `<span class="booking-tag confirmado">Hoy</span>` : ""}
             <span class="booking-tag saldo">Debe ${formatMoney(Number(s.saldo))}</span>
@@ -2607,7 +2641,7 @@ function affectedListHtml(reservas) {
         r.hora_inicio
       )}–${escapeHtml(r.hora_fin)} · ${escapeHtml(
         court ? courtLabel(court) : `Cancha #${Number(r.cancha_id)}`
-      )}</strong><br />${escapeHtml(cliente)}${r.estado === "retenido" ? " · <em>pagando ahora</em>" : ""}</li>`;
+      )}${r.clase ? " · Clase" : ""}</strong><br />${escapeHtml(cliente)}${r.estado === "retenido" ? " · <em>pagando ahora</em>" : ""}</li>`;
     })
     .join("")}</ul>`;
 }
@@ -2622,6 +2656,7 @@ async function loadCierres() {
     if (error.code === "PGRST202" || cierresMostrados === null) box.classList.add("hidden");
     return;
   }
+  await marcarClases((data || []).flatMap((c) => c.reservas));
   const firma = JSON.stringify(data);
   if (firma === cierresMostrados) return;
   cierresMostrados = firma;
@@ -2762,6 +2797,7 @@ function setupCierres() {
     if (revisado !== firma) {
       setBusy(submit, true);
       const { data, error } = await supabase.rpc("admin_revisar_cierre", datos);
+      if (!error) await marcarClases(data || []);
       setBusy(submit, false);
       if (error) return showMessage(feedback, errorMessage(error, "No se pudo revisar el cierre."));
       const n = (data || []).length;
