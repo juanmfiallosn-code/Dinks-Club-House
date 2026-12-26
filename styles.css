@@ -561,6 +561,10 @@ a {
 }
 
 /* DISPONIBILIDAD */
+#disponibilidad {
+  overflow-x: clip; /* las canchas entran de lado al cambiar de deporte */
+}
+
 .availability-controls {
   display: flex;
   flex-direction: column;

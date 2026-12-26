@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270104a";
+} from "./config.js?v=20270104b";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -342,6 +342,7 @@ let pendingSlot = null; // horario que el usuario tocó antes de iniciar sesión
 let slotSinDatos = null; // horario que espera el nombre y teléfono del cliente
 let holdState = null; // retención activa del usuario
 let gridKey = "";
+let deporteVisible = null; // deporte que muestra la cuadrícula ahora
 let availabilityRequest = 0;
 let currentClient = null; // cliente escaneado en el panel admin
 
@@ -569,8 +570,33 @@ async function loadPublicAvailability() {
     }
   }
 
+  const cambiaDeporte = deporteVisible !== null && deporteVisible !== selectedSport;
+  const animar = cambiaDeporte && !REDUCED_MOTION.matches;
+  const lado = selectedSport === "pickleball" ? 1 : -1; // hacia el lado de su botón
+  if (animar) {
+    // Sale lo anterior cuando ya llegaron los datos: nunca queda vacío esperando.
+    await gridEl
+      .animate({ opacity: 0, transform: `translateX(${-24 * lado}px)` }, {
+        duration: 160,
+        easing: "ease-in",
+        fill: "forwards"
+      })
+      .finished.catch(() => {});
+    if (requestId !== availabilityRequest) return; // tocó otro deporte mientras salía
+  }
+
   renderClosureBanner(cierres);
   renderAvailabilityGrid(fecha, occupiedSlots, cierres);
+  deporteVisible = selectedSport;
+  gridEl.getAnimations().forEach((a) => a.cancel());
+  if (animar) {
+    [...gridEl.children].forEach((cancha, i) =>
+      cancha.animate(
+        { opacity: [0, 1], transform: [`translateX(${40 * lado}px)`, "none"] },
+        { duration: 380, delay: i * 50, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }
+      )
+    );
+  }
 }
 
 // "todas las canchas", "canchas de pádel" o la lista de canchas de un cierre.
@@ -3533,7 +3559,8 @@ function renderClient(client) {
 // ======================================================
 // La portada se anima con CSS. Aquí: la foto al terminar de cargar y las
 // secciones al aparecer en pantalla. Sin JS, todo queda visible.
-// La cuadrícula de horarios no se anima: se usa mucho y debe responder al instante.
+// La cuadrícula de horarios solo se anima al cambiar de deporte
+// (loadPublicAvailability): se usa mucho y debe responder al instante.
 function setupAnimaciones() {
   const foto = document.getElementById("hero-img");
   const mostrarFoto = () => foto.parentElement.classList.add("lista");
