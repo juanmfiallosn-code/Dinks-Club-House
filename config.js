@@ -43,9 +43,9 @@ export const AUTH_CONFIG = {
 
 export const BUSINESS_CONFIG = {
   nombre: "Dinks Club House",
-  eslogan: "Tu punto de encuentro para Pádel y Pickleball.",
+  eslogan: "Pádel y pickleball en Brisas de Altamira, Comayagua",
   descripcion:
-    "Disfruta de instalaciones modernas de primer nivel diseñadas para jugadores principiantes y competitivos. Ambiente deportivo, iluminación profesional y la mejor energía en cada partido.",
+    "Para quienes empiezan y para quienes ya compiten. Con iluminación para jugar de día o de noche.",
 
   // Canchas configuradas (deben coincidir con la tabla `canchas` en Supabase)
   canchas: {

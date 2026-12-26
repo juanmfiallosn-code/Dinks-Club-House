@@ -106,8 +106,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/img/favicon.png" />
   <link rel="icon" sizes="48x48 32x32 16x16" href="/favicon.ico" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <script src="./animar.js?v=20270102d"></script>
-  <link rel="stylesheet" href="./styles.css?v=20270102d" />
+  <script src="./animar.js?v=20270104a"></script>
+  <link rel="stylesheet" href="./styles.css?v=20270104a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -165,10 +165,9 @@
     <section id="inicio" class="hero">
       <div class="container hero-grid">
         <div class="hero-content">
-          <span class="badge">Pádel &amp; Pickleball</span>
           <h1 data-bind="nombre">Dinks Club House</h1>
           <p class="hero-subtitle" data-bind="eslogan">
-            Tu punto de encuentro para Pádel y Pickleball.
+            Pádel y pickleball en Brisas de Altamira, Comayagua
           </p>
           <div class="hero-actions">
             <a href="#disponibilidad" class="btn btn-primary">Ver disponibilidad</a>
@@ -189,8 +188,7 @@
     <section id="informacion" class="section">
       <div class="container">
         <div class="section-header">
-          <span class="badge">Sobre nosotros</span>
-          <h2>Un espacio pensado para jugar mejor</h2>
+          <h2>Cuatro canchas de pádel y dos de pickleball</h2>
           <p data-bind="descripcion"></p>
         </div>
 
@@ -198,14 +196,14 @@
           <article class="card stat-card stat-card-link">
             <span class="stat-number" id="stat-padel">4</span>
             <h3><a href="#disponibilidad" data-ver-deporte="padel">Canchas de Pádel</a></h3>
-            <p>Superficie profesional e iluminación LED para jugar de día o de noche.</p>
+            <p>Superficie profesional e iluminación LED.</p>
             <span class="stat-more" aria-hidden="true">Ver horarios <span>→</span></span>
           </article>
 
           <article class="card stat-card stat-card-link">
             <span class="stat-number" id="stat-pickleball">2</span>
             <h3><a href="#disponibilidad" data-ver-deporte="pickleball">Canchas de Pickleball</a></h3>
-            <p>Medidas reglamentarias y zona cómoda para partidos dinámicos.</p>
+            <p>Medidas reglamentarias.</p>
             <span class="stat-more" aria-hidden="true">Ver horarios <span>→</span></span>
           </article>
 
@@ -258,11 +256,10 @@
     <section id="disponibilidad" class="section section-alt">
       <div class="container">
         <div class="section-header">
-          <span class="badge">Horarios en tiempo real</span>
-          <h2>Consulta de disponibilidad</h2>
+          <h2>Reserva tu cancha</h2>
           <p>
-            Elige fecha y toca un horario <strong>Disponible</strong>. Lo apartamos
-            para ti por 5 minutos mientras pagas en línea.
+            Elige deporte y fecha, y toca un horario <strong>Disponible</strong>. Lo
+            apartamos para ti por 5 minutos mientras pagas en línea.
           </p>
         </div>
 
@@ -275,9 +272,8 @@
           <div class="control-group">
             <span class="control-label">Deporte</span>
             <div class="filter-pills" role="group" aria-label="Filtrar por deporte">
-              <button type="button" class="pill active" data-sport="all">Todas</button>
-              <button type="button" class="pill" data-sport="padel">Pádel</button>
-              <button type="button" class="pill" data-sport="pickleball">Pickleball</button>
+              <button type="button" class="pill" data-sport="padel" aria-pressed="true">Pádel</button>
+              <button type="button" class="pill" data-sport="pickleball" aria-pressed="false">Pickleball</button>
             </div>
           </div>
 
@@ -304,9 +300,8 @@
     <section id="clases" class="section clases hidden">
       <div class="container">
         <div class="section-header">
-          <span class="badge">Con entrenador</span>
-          <h2>Clases de pádel para adultos</h2>
-          <p id="clases-horario"></p>
+          <h2>Clases de pádel con entrenador</h2>
+          <p>Para adultos, de 1 a 4 personas. <span id="clases-horario"></span></p>
         </div>
 
         <div class="clases-card card">
@@ -348,9 +343,8 @@
     <section id="galeria" class="section">
       <div class="container">
         <div class="section-header">
-          <span class="badge">Instalaciones</span>
           <h2>Galería del club</h2>
-          <p>Conoce nuestras canchas y el ambiente deportivo que te espera.</p>
+          <p>Las canchas y el ambiente del club.</p>
         </div>
         <div id="gallery-grid" class="gallery-grid"></div>
       </div>
@@ -360,14 +354,13 @@
     <section id="contacto" class="section section-alt">
       <div class="container">
         <div class="section-header">
-          <span class="badge">Contáctanos</span>
-          <h2>¿Listo para tu próximo partido?</h2>
-          <p>Escríbenos para reservar tu cancha o resolver cualquier consulta.</p>
+          <h2>Escríbenos</h2>
+          <p>Te ayudamos a reservar tu cancha o a resolver cualquier consulta.</p>
         </div>
 
         <div class="contact-grid">
           <div class="card contact-card">
-            <h3>WhatsApp directo</h3>
+            <h3>WhatsApp</h3>
             <p id="contact-wa-number">+504 3201-7050</p>
             <a
               id="contact-wa-btn"
@@ -1030,6 +1023,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20270102d"></script>
+  <script type="module" src="./app.js?v=20270104a"></script>
 </body>
 </html>

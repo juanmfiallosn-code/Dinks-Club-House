@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270102d";
+} from "./config.js?v=20270104a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -335,7 +335,7 @@ function setBusy(button, busy) {
 // ESTADO GLOBAL DE LA APP
 // ======================================================
 let courtsCache = [];
-let selectedSport = "all";
+let selectedSport = "padel";
 let currentAdminBookings = [];
 let currentSession = null;
 let pendingSlot = null; // horario que el usuario tocó antes de iniciar sesión
@@ -599,7 +599,7 @@ function renderClosureBanner(cierres) {
       courtsCache.some(
         (court) =>
           c.canchas.map(Number).includes(court.id) &&
-          (selectedSport === "all" || court.tipo === selectedSport)
+          court.tipo === selectedSport
       )
   );
   banner.replaceChildren(
@@ -671,10 +671,7 @@ const SOL_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" str
 
 function renderAvailabilityGrid(fecha, occupiedSlots, cierres = []) {
   const gridEl = document.getElementById("availability-grid");
-  const filteredCourts =
-    selectedSport === "all"
-      ? courtsCache
-      : courtsCache.filter((c) => c.tipo === selectedSport);
+  const filteredCourts = courtsCache.filter((c) => c.tipo === selectedSport);
 
   if (filteredCourts.length === 0) {
     gridEl.innerHTML = `<div class="card">No hay canchas activas para este filtro.</div>`;
@@ -806,8 +803,7 @@ function setupAvailabilitySection() {
     pill.addEventListener("click", () => {
       document
         .querySelectorAll(".filter-pills .pill")
-        .forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
+        .forEach((p) => p.setAttribute("aria-pressed", String(p === pill)));
       selectedSport = pill.dataset.sport;
       loadPublicAvailability();
     });
@@ -1535,7 +1531,9 @@ function renderCompraClases() {
     (faltan > 0
       ? `<li class="clases-falta">${
           sesiones.length
-            ? `${faltan === 1 ? "Falta 1 clase" : `Faltan ${faltan} clases`}: elígelas ahora o después`
+            ? faltan === 1
+                ? "Falta 1 clase: elígela ahora o después"
+                : `Faltan ${faltan} clases: elígelas ahora o después`
             : "Aún no eliges fecha y hora"
         }</li>`
       : "");
