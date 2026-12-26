@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270102c";
+} from "./config.js?v=20270102d";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -1370,7 +1370,21 @@ const PERSONAS_LABEL = { 1: "1 persona", 2: "1 persona + invitado", 3: "3 person
 const nClases = (n) => (n === 1 ? "1 clase" : `${n} clases`);
 const paqueteLabel = (p) =>
   `${nClases(Number(p.clases))} · ${PERSONAS_LABEL[p.personas] || `${Number(p.personas)} personas`}`;
-const columnasClase = () => (tarifasClases.length ? ", es_clase, paquete_id" : "");
+const columnasClase = () =>
+  tarifasClases.length
+    ? ", id, es_clase, paquete_id, paquetes_clases(personas, clases, reservas(id, fecha, hora_inicio, estado))"
+    : "";
+
+// "Clase 2 de 4": lugar que ocupa por fecha y hora entre las de su paquete.
+function claseLabel(r) {
+  const total = Number(r.paquetes_clases?.clases);
+  if (!(total > 1)) return "Clase";
+  const orden = (r.paquetes_clases.reservas || [])
+    .filter((x) => x.estado === "confirmado" || x.estado === r.estado)
+    .sort((a, b) => `${a.fecha}${a.hora_inicio}`.localeCompare(`${b.fecha}${b.hora_inicio}`));
+  const n = orden.findIndex((x) => Number(x.id) === Number(r.id)) + 1;
+  return n ? `Clase ${n} de ${total}` : "Clase";
+}
 
 function sesionLabel({ fecha, hora }, duracion) {
   const dia = new Date(`${fecha}T12:00:00Z`).toLocaleDateString("es-HN", {
@@ -2269,7 +2283,7 @@ async function loadMyBookings() {
       return `
         <div class="mini-booking">
           <div>
-            <strong>${r.es_clase ? "Clase · " : ""}${escapeHtml(courtLabel(court))}</strong>
+            <strong>${r.es_clase ? `${claseLabel(r)} · ` : ""}${escapeHtml(courtLabel(court))}</strong>
             <span class="muted small">${formatDateReadable(r.fecha)} · ${normalizeTime(
               r.hora_inicio
             )}–${normalizeTime(r.hora_fin)}</span>
@@ -2870,7 +2884,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
     .from("reservas")
     .select(
       "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en, monto, monto_pagado, saldo_cobrado_en" +
-        columnasClase() + (tarifasClases.length ? ", paquetes_clases(personas, clases)" : "")
+        columnasClase().replace(", id", "")
     )
     .eq("fecha", filterDate)
     .in("estado", ACTIVE_STATES)
@@ -2930,7 +2944,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
             <strong>${escapeHtml(label)} (${start} - ${end})</strong>
             <span class="booking-tags">
               <span class="booking-tag ${tipo}">${
-                tipo === "bloqueo" ? "Bloqueo" : item.es_clase ? "Clase" : "Reserva"
+                tipo === "bloqueo" ? "Bloqueo" : item.es_clase ? claseLabel(item) : "Reserva"
               }</span>
               ${extraTags}
             </span>
