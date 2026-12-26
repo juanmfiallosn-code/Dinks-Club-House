@@ -105,10 +105,11 @@ export const BUSINESS_CONFIG = {
 
   // Ubicación
   direccion: "Brisas de Altamira, conjunto a la gasolinera uno, Comayagua",
+  // `cid` es la ficha de "Dinks Club House" en Google Maps: marca el punto exacto.
   mapaEmbedUrl:
-    "https://www.google.com/maps?q=Brisas+de+Altamira,+Comayagua,+Honduras&output=embed",
+    "https://www.google.com/maps?cid=977355446049932821&hl=es&z=16&output=embed",
   mapaEnlace:
-    "https://www.google.com/maps/search/?api=1&query=Brisas+de+Altamira,+Comayagua,+Honduras",
+    "https://www.google.com/maps?cid=977355446049932821",
 
   // Contacto y redes sociales
   whatsapp: {
