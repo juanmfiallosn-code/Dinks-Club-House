@@ -1399,6 +1399,7 @@ html:has(dialog[open]) {
 
 /* Retención y contador */
 .hold-summary {
+  white-space: pre-line;
   margin: 0;
   font-weight: 700;
 }
@@ -1961,6 +1962,7 @@ html:has(#hold-dialog[open]) .hold-chip {
 .animar .info-cards > *,
 .animar .location-box,
 .animar .availability-controls,
+.animar .clases-card,
 .animar .contact-grid > *,
 .revelar {
   opacity: 0;
@@ -1972,6 +1974,201 @@ html:has(#hold-dialog[open]) .hold-chip {
   transform: none;
   transition: opacity 1s var(--ease-entrada), transform 1s var(--ease-entrada);
   transition-delay: var(--retraso, 0ms);
+}
+
+/* Clases de pádel */
+.clases {
+  background-color: var(--brand-blue);
+  color: #ffffff;
+}
+
+.clases .section-header h2,
+.clases .section-header p {
+  color: #ffffff;
+}
+
+.clases-card {
+  display: grid;
+  gap: 24px;
+  color: var(--text);
+}
+
+.clases-pasos,
+.clases-paso {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.clases-pasos {
+  gap: 24px;
+}
+
+.clases-paso {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clases-paso legend,
+.clases-paso h3,
+.clases-resumen h3 {
+  margin: 0;
+  padding: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.clases-paso legend {
+  margin-bottom: 12px;
+}
+
+.clases-paso p,
+.clases-resumen p {
+  margin: 0;
+}
+
+.clases-opciones {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.clases-opcion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-out), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.clases-opcion strong {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.clases-opcion:active {
+  transform: scale(0.98);
+}
+
+.clases-opcion[aria-pressed="true"] {
+  background-color: var(--lime);
+  border-color: var(--lime-hover);
+}
+
+.clases-horas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.clases-horas > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.slot-btn[data-estado="elegida"] {
+  background-color: var(--brand-blue);
+  border-color: var(--brand-blue);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.clases-resumen {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.clases-elegidas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+}
+
+.clases-elegidas li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.clases-elegidas .clases-falta {
+  padding: 10px 12px;
+  border-style: dashed;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.clases-elegidas button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clases-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.clases-total strong {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.clases-pendiente {
+  border-color: var(--lime-hover);
+  background: var(--lime-soft);
+}
+
+@media (min-width: 860px) {
+  .clases-card {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 32px;
+    padding: 28px;
+  }
+
+  .clases-resumen {
+    position: sticky;
+    top: 92px;
+    align-self: start;
+  }
+
+  .clases-opciones {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
 }
 
 /* Números que ruedan */

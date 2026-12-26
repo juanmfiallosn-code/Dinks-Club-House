@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20261241a";
+} from "./config.js?v=20270101a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -227,6 +227,11 @@ const ERROR_MESSAGES = {
     "Apartaste muchos horarios sin pagarlos. Espera un rato o escríbenos por WhatsApp.",
   LIMITE_RETENCIONES: "Ya tienes horarios apartados. Págalos o libéralos antes de apartar otro.",
   HORARIO_NO_DISPONIBLE: "Alguien acaba de apartar ese horario. Elige otro.",
+  CLASE_INVALIDA: "No se pudo reservar esa clase. Recarga la página e intenta de nuevo.",
+  CLASE_FUERA_DE_PLAZO: "Esa fecha pasa el plazo de 30 días para tomar tus clases.",
+  CLASES_COMPLETAS: "Ya agendaste todas las clases de este paquete.",
+  CLASE_CON_SALDO:
+    "Esta clase guarda el saldo pendiente del paquete. Cobra el saldo antes de eliminarla, o edítala para cambiar la fecha.",
   NO_AUTORIZADO: "Tu cuenta no tiene permisos para esta acción.",
   QR_INVALIDO: "Código QR no reconocido.",
   SALDO_INSUFICIENTE: "El cliente no tiene pelotas suficientes para canjear.",
@@ -512,6 +517,7 @@ function selectedDate() {
 }
 
 async function loadPublicAvailability() {
+  selectorCompra?.cargar();
   const statusEl = document.getElementById("availability-status");
   const gridEl = document.getElementById("availability-grid");
   const fecha = selectedDate();
@@ -639,10 +645,10 @@ function setupAvailabilityRealtime() {
     .channel("disponibilidad")
     .on("broadcast", { event: "cambio" }, (msg) => {
       const fecha = msg?.payload?.fecha;
-      const visible = isAdminRoute()
-        ? document.getElementById("admin-filter-date")?.value
-        : selectedDate();
-      if (fecha && fecha !== visible) return;
+      const visibles = isAdminRoute()
+        ? [document.getElementById("admin-filter-date")?.value]
+        : [selectedDate(), document.getElementById("clases-fecha").value];
+      if (fecha && !visibles.includes(fecha)) return;
       if (disponibilidadTimer) return;
       const espera = Math.max(250, ultimaRecargaAviso + ESPERA_AVISOS_MS - Date.now());
       disponibilidadTimer = setTimeout(() => {
@@ -968,11 +974,17 @@ async function requestHold(slot, btn = null, datosListos = false) {
     return;
   }
 
-  const { data, error } = await supabase.rpc("crear_retencion", {
-    p_cancha_id: slot.courtId,
-    p_fecha: slot.fecha,
-    p_hora_inicio: minutesToTime(slot.start)
-  });
+  const { data, error } = slot.clase
+    ? await supabase.rpc("crear_retencion_clases", {
+        p_personas: slot.clase.personas,
+        p_clases: slot.clase.clases,
+        p_sesiones: slot.clase.sesiones
+      })
+    : await supabase.rpc("crear_retencion", {
+        p_cancha_id: slot.courtId,
+        p_fecha: slot.fecha,
+        p_hora_inicio: minutesToTime(slot.start)
+      });
 
   if (error || !data || !data.length) {
     toast(errorMessage(error, "No se pudo apartar el horario."), "error");
@@ -986,6 +998,7 @@ async function requestHold(slot, btn = null, datosListos = false) {
     courtId: slot.courtId,
     fecha: slot.fecha,
     start: slot.start,
+    clase: slot.clase,
     monto: Number(row.monto),
     reservadoHasta: row.reservado_hasta,
     ahora: row.ahora
@@ -1014,6 +1027,7 @@ function startHold(info) {
       courtId: info.courtId,
       fecha: info.fecha,
       start: info.start,
+      clase: info.clase,
       monto: info.monto,
       mitad: info.mitad,
       totalMs: holdState.totalMs,
@@ -1024,14 +1038,26 @@ function startHold(info) {
   const court = courtsCache.find((c) => c.id === info.courtId);
   const fin = info.start + durationFor(court?.tipo);
   const { caracteristica } = courtDetails(court);
-  document.getElementById("hold-summary").textContent = `${courtLabel(court)}${
+  document.getElementById("hold-summary").textContent = info.clase
+    ? [
+        `${paqueteLabel(info.clase)} · ${formatMoney(info.monto).replace(" ", "\u00a0")}`,
+        ...info.clase.sesiones.map((x) => sesionLabel(x, info.clase.duracion))
+      ].join("\n")
+    : `${courtLabel(court)}${
     caracteristica ? ` (${caracteristica.toLowerCase()})` : ""
   } · ${formatDateReadable(
     info.fecha
   )} · ${minutesToTime(info.start)}–${minutesToTime(fin)} · ${formatMoney(info.monto)}`;
 
+  document.getElementById("half-pelota").classList.toggle("hidden", Boolean(info.clase));
+
   document.getElementById("hold-wa-link").href = buildWhatsAppUrl(
-    `Hola, aparté la cancha ${court ? court.numero : ""} de ${getSportLabel(
+    info.clase
+      ? `Hola, aparté clases de pádel (${paqueteLabel(info.clase)}), la primera el ${sesionLabel(
+          info.clase.sesiones[0],
+          info.clase.duracion
+        )}, y quiero pagar por otro método.`
+      : `Hola, aparté la cancha ${court ? court.numero : ""} de ${getSportLabel(
       court?.tipo
     )} el ${formatDateReadable(info.fecha)} a las ${minutesToTime(info.start)} y quiero pagar por otro método.`
   );
@@ -1103,7 +1129,7 @@ function clearHold() {
 }
 
 function finishHold(resultado) {
-  const { pagoIniciado, mitad, monto } = holdState || {};
+  const { pagoIniciado, mitad, monto, clase } = holdState || {};
   clearHold();
 
   const icon = document.getElementById("hold-done-icon");
@@ -1114,6 +1140,23 @@ function finishHold(resultado) {
     icon.className = "result-icon result-ok";
     title.textContent = "¡Juego gratis confirmado!";
     text.textContent = `Usaste ${BUSINESS_CONFIG.lealtad.pelotasPorPremio} pelotas. Te esperamos en la cancha: muestra tu QR al llegar.`;
+    refreshProfileIfOpen();
+  } else if (resultado === "confirmado" && clase) {
+    icon.className = "result-icon result-ok";
+    title.textContent = "¡Clases confirmadas!";
+    const faltan = clase.clases - clase.sesiones.length;
+    text.textContent = [
+      mitad
+        ? `Pagaste la mitad. Recuerda pagar ${formatMoney(monto - mitadDe(monto))} en el local.`
+        : "Tu pago fue recibido. Te esperamos en la cancha.",
+      faltan > 0 &&
+        `Te ${faltan === 1 ? "falta 1 clase" : `faltan ${faltan} clases`} por agendar: hazlo en “Mi cuenta” en los próximos ${
+          BUSINESS_CONFIG.clases.vigenciaDias
+        } días.`
+    ]
+      .filter(Boolean)
+      .join(" ");
+    limpiarSesiones();
     refreshProfileIfOpen();
   } else if (resultado === "confirmado") {
     icon.className = "result-icon result-ok";
@@ -1274,7 +1317,7 @@ function updateHoldChip() {
 function updateFreeGameButton() {
   const btn = document.getElementById("hold-free-btn");
   const meta = BUSINESS_CONFIG.lealtad.pelotasPorPremio;
-  const puede = Boolean(holdState) && typeof shownPelotas === "number" && shownPelotas >= meta;
+  const puede = Boolean(holdState) && !holdState.clase && typeof shownPelotas === "number" && shownPelotas >= meta;
   btn.classList.toggle("hidden", !puede);
   btn.textContent = `Usar mi juego gratis (${meta} pelotas)`;
 }
@@ -1311,6 +1354,398 @@ function setupHoldDialog() {
     if (e.persisted && holdState) restoreHold();
   });
   document.getElementById("hold-cancel-btn").addEventListener("click", cancelHold);
+}
+
+// ======================================================
+// CLASES DE PÁDEL
+// ======================================================
+// Se compra un paquete (personas × clases) y se eligen una o más fechas. Las que
+// falten se agendan después desde "Mi cuenta". Precios, horas libres y cancha
+// los decide el servidor. Sin la migración 20270101000000 todo queda oculto.
+let tarifasClases = [];
+let selectorCompra = null; // horas de la sección pública
+const compraClases = { personas: 1, clases: 1, sesiones: [] };
+
+const PERSONAS_LABEL = { 1: "1 persona", 2: "1 persona + invitado", 3: "3 personas", 4: "4 personas" };
+const nClases = (n) => (n === 1 ? "1 clase" : `${n} clases`);
+const paqueteLabel = (p) =>
+  `${nClases(Number(p.clases))} · ${PERSONAS_LABEL[p.personas] || `${Number(p.personas)} personas`}`;
+const columnasClase = () => (tarifasClases.length ? ", es_clase, paquete_id" : "");
+
+function sesionLabel({ fecha, hora }, duracion) {
+  const dia = new Date(`${fecha}T12:00:00Z`).toLocaleDateString("es-HN", {
+    weekday: "long",
+    timeZone: "UTC"
+  });
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${formatDateReadable(fecha)}, ${hora}–${minutesToTime(
+    timeToMinutes(hora) + duracion
+  )}`;
+}
+
+function sumarDias(isoDate, dias) {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+async function fetchTarifas() {
+  if (!supabase) return;
+  const { data, error } = await supabase
+    .from("tarifas_clases")
+    .select("personas, clases, precio, duracion_min")
+    .order("personas", { ascending: true })
+    .order("clases", { ascending: true });
+  if (!error && Array.isArray(data)) tarifasClases = data;
+}
+
+// Botones de hora de un día. Se usa en la sección pública y en el modal de
+// agendar. `elegidas` devuelve las horas marcadas de una fecha.
+function crearSelectorHoras({ input, caja, duracion, elegidas, alTocar, alCargar }) {
+  let clave = "";
+  let turnos = [];
+  let peticion = 0;
+
+  const pintar = () => {
+    const marcadas = elegidas(input.value);
+    caja.querySelectorAll(".slot-btn").forEach((btn, i) => {
+      const { hora, libre } = turnos[i];
+      const elegida = marcadas.includes(hora);
+      btn.dataset.estado = elegida ? "elegida" : libre ? "disponible" : "ocupado";
+      btn.disabled = !libre && !elegida;
+      btn.setAttribute("aria-pressed", String(elegida));
+      btn.querySelector(".slot-state").textContent = elegida ? "Elegida" : libre ? "Disponible" : "No disponible";
+    });
+  };
+
+  const cargar = async () => {
+    const fecha = input.value;
+    const dur = duracion();
+    if (!fecha || !dur) return;
+    const id = ++peticion;
+    const { data, error } = await supabase.rpc("disponibilidad_clases", {
+      p_fecha: fecha,
+      p_duracion: dur
+    });
+    if (id !== peticion) return; // llegó una petición más nueva
+    if (error || !Array.isArray(data)) {
+      if (clave !== `${fecha}|${dur}`) {
+        clave = "";
+        caja.innerHTML = `<p class="muted small">No se pudieron cargar las horas. Intenta de nuevo.</p>`;
+      }
+      return;
+    }
+    turnos = data;
+    const nueva = `${fecha}|${dur}`;
+    if (nueva !== clave || caja.querySelectorAll(".slot-btn").length !== data.length) {
+      clave = nueva;
+      caja.innerHTML = data
+        .map(
+          ({ hora }) => `
+          <button type="button" class="slot-btn" data-hora="${escapeHtml(hora)}">
+            <span class="slot-time">${escapeHtml(hora)}</span>
+            <span class="slot-end">a ${minutesToTime(timeToMinutes(hora) + dur)}</span>
+            <span class="slot-state"></span>
+          </button>`
+        )
+        .join("");
+    }
+    alCargar?.(fecha, data);
+    pintar();
+  };
+
+  input.addEventListener("change", cargar);
+  caja.addEventListener("click", (e) => {
+    const btn = e.target.closest(".slot-btn");
+    if (!btn || btn.disabled) return;
+    alTocar(input.value, btn.dataset.hora);
+    pintar();
+  });
+  return { cargar, pintar };
+}
+
+const tarifaElegida = () =>
+  tarifasClases.find(
+    (t) => t.personas === compraClases.personas && t.clases === compraClases.clases
+  );
+
+function limpiarSesiones() {
+  compraClases.sesiones = [];
+  if (tarifasClases.length) renderCompraClases();
+}
+
+function renderCompraClases() {
+  const opcion = (activa, datos, contenido) =>
+    `<button type="button" class="clases-opcion" aria-pressed="${activa}" ${datos}>${contenido}</button>`;
+  const personas = [...new Set(tarifasClases.map((t) => t.personas))];
+  const paquetes = tarifasClases.filter((t) => t.personas === compraClases.personas);
+  if (!tarifaElegida()) compraClases.clases = paquetes[0].clases;
+  const tarifa = tarifaElegida();
+  const dur = tarifa.duracion_min;
+  const { sesiones } = compraClases;
+  const faltan = tarifa.clases - sesiones.length;
+  const { vigenciaDias, canchas } = BUSINESS_CONFIG.clases;
+
+  document.getElementById("clases-personas").innerHTML = personas
+    .map((n) => opcion(n === compraClases.personas, `data-personas="${Number(n)}"`, PERSONAS_LABEL[n]))
+    .join("");
+  document.getElementById("clases-paquetes").innerHTML = paquetes
+    .map((t) =>
+      opcion(
+        t === tarifa,
+        `data-clases="${Number(t.clases)}"`,
+        `${nClases(t.clases)} <strong>${formatPrecioCorto(t.precio)}</strong>`
+      )
+    )
+    .join("");
+
+  document.getElementById("clases-paso-hora").textContent =
+    tarifa.clases === 1 ? "Elige tu fecha y hora" : "Elige tus fechas y horas";
+  document.getElementById("clases-ayuda").textContent =
+    tarifa.clases === 1
+      ? `La clase dura ${formatDuration(dur)}.`
+      : `Cada clase dura ${formatDuration(dur)}. Elige al menos la primera: las demás puedes agendarlas después en “Mi cuenta”, hasta ${vigenciaDias} días después de comprar.`;
+  document.getElementById("clases-detalle").textContent = `${paqueteLabel(tarifa)} · ${formatDuration(
+    dur
+  )}${tarifa.clases === 1 ? "" : " cada una"} · ${canchas}`;
+
+  document.getElementById("clases-elegidas").innerHTML =
+    sesiones
+      .map(
+        (x, i) => `
+        <li>
+          <span>${escapeHtml(sesionLabel(x, dur))}</span>
+          <button type="button" data-quitar="${i}" aria-label="Quitar ${escapeHtml(sesionLabel(x, dur))}">&times;</button>
+        </li>`
+      )
+      .join("") +
+    (faltan > 0
+      ? `<li class="clases-falta">${
+          sesiones.length
+            ? `${faltan === 1 ? "Falta 1 clase" : `Faltan ${faltan} clases`}: elígelas ahora o después`
+            : "Aún no eliges fecha y hora"
+        }</li>`
+      : "");
+  document.getElementById("clases-total").textContent = formatMoney(tarifa.precio);
+  document.getElementById("clases-reservar").disabled = !sesiones.length;
+}
+
+function setupClases() {
+  if (!tarifasClases.length) return;
+  const seccion = document.getElementById("clases");
+  const fecha = document.getElementById("clases-fecha");
+  document.getElementById("clases-horario").textContent = BUSINESS_CONFIG.clases.horario;
+  document.getElementById("booking-type-clase").hidden = false;
+  document.getElementById("booking-type-clase").disabled = false;
+
+  const hoy = getTodayISO();
+  fecha.min = hoy;
+  fecha.max = sumarDias(hoy, BUSINESS_CONFIG.clases.vigenciaDias);
+  fecha.value = sumarDias(hoy, 1);
+
+  selectorCompra = crearSelectorHoras({
+    input: fecha,
+    caja: document.getElementById("clases-horas"),
+    duracion: () => tarifaElegida()?.duracion_min,
+    elegidas: (dia) => compraClases.sesiones.filter((x) => x.fecha === dia).map((x) => x.hora),
+    alTocar: (dia, hora) => {
+      const i = compraClases.sesiones.findIndex((x) => x.fecha === dia && x.hora === hora);
+      if (i >= 0) compraClases.sesiones.splice(i, 1);
+      else if (compraClases.clases === 1) compraClases.sesiones = [{ fecha: dia, hora }];
+      else if (compraClases.sesiones.length >= compraClases.clases) {
+        toast(`Ya elegiste tus ${compraClases.clases} clases. Quita una para cambiarla.`);
+        return;
+      } else compraClases.sesiones.push({ fecha: dia, hora });
+      compraClases.sesiones.sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`));
+      renderCompraClases();
+    },
+    // Si alguien tomó una hora que estaba elegida, se quita. Las propias que ya
+    // están apartadas también salen ocupadas: esas no se tocan.
+    alCargar: (dia, turnos) => {
+      if (holdState?.clase) return;
+      const antes = compraClases.sesiones.length;
+      compraClases.sesiones = compraClases.sesiones.filter(
+        (x) => x.fecha !== dia || turnos.some((t) => t.hora === x.hora && t.libre)
+      );
+      if (compraClases.sesiones.length === antes) return;
+      toast("Alguien acaba de tomar una de las horas que elegiste. Elige otra.");
+      renderCompraClases();
+    }
+  });
+
+  seccion.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-personas], [data-clases], [data-quitar]");
+    if (!btn) return;
+    const { personas, clases, quitar } = btn.dataset;
+    const duracionAntes = tarifaElegida()?.duracion_min;
+    if (quitar !== undefined) compraClases.sesiones.splice(Number(quitar), 1);
+    if (personas) compraClases.personas = Number(personas);
+    if (clases) compraClases.clases = Number(clases);
+    renderCompraClases();
+    // Otra duración tiene otras horas; un paquete menor admite menos fechas.
+    const cambioDuracion = tarifaElegida().duracion_min !== duracionAntes;
+    if (cambioDuracion) compraClases.sesiones = [];
+    compraClases.sesiones.length = Math.min(compraClases.sesiones.length, compraClases.clases);
+    renderCompraClases();
+    if (cambioDuracion) selectorCompra.cargar();
+    else selectorCompra.pintar();
+    // Los botones se redibujan: el foco del teclado vuelve al mismo.
+    if (personas) seccion.querySelector(`[data-personas="${personas}"]`)?.focus({ preventScroll: true });
+    if (clases) seccion.querySelector(`[data-clases="${clases}"]`)?.focus({ preventScroll: true });
+  });
+
+  document.getElementById("clases-reservar").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const tarifa = tarifaElegida();
+    setBusy(btn, true);
+    await requestHold({
+      clase: {
+        personas: tarifa.personas,
+        clases: tarifa.clases,
+        duracion: tarifa.duracion_min,
+        sesiones: compraClases.sesiones.map((x) => ({ ...x }))
+      }
+    });
+    setBusy(btn, false);
+    renderCompraClases();
+  });
+
+  renderCompraClases();
+  seccion.classList.remove("hidden");
+  document.getElementById("nav-clases").classList.remove("hidden");
+  setupAgendarClase();
+  if (window.location.hash === "#clases") seccion.scrollIntoView();
+}
+
+// ---------- Agendar una clase de un paquete ya pagado ----------
+let agenda = null; // { paquete, sesion, alGuardar }
+let selectorAgenda = null;
+
+function setupAgendarClase() {
+  const dialog = document.getElementById("clase-dialog");
+  const guardar = document.getElementById("clase-guardar");
+  selectorAgenda = crearSelectorHoras({
+    input: document.getElementById("clase-fecha"),
+    caja: document.getElementById("clase-horas"),
+    duracion: () => agenda?.paquete.duracion_min,
+    elegidas: (dia) => (agenda?.sesion?.fecha === dia ? [agenda.sesion.hora] : []),
+    alTocar: (fecha, hora) => {
+      agenda.sesion = { fecha, hora };
+      guardar.disabled = false;
+      guardar.textContent = `Agendar ${formatDateReadable(fecha)}, ${hora}`;
+    }
+  });
+  guardar.addEventListener("click", async () => {
+    if (!agenda?.sesion) return;
+    const { paquete, sesion, alGuardar } = agenda;
+    setBusy(guardar, true);
+    const { error } = await supabase.rpc("agendar_clase", {
+      p_paquete_id: paquete.id,
+      p_fecha: sesion.fecha,
+      p_hora: sesion.hora
+    });
+    setBusy(guardar, false);
+    if (error) {
+      toast(errorMessage(error, "No se pudo agendar la clase."), "error");
+      selectorAgenda.cargar();
+      return;
+    }
+    closeDialog(dialog);
+    toast(`Clase agendada: ${sesionLabel(sesion, paquete.duracion_min)}.`, "success");
+    alGuardar();
+  });
+}
+
+function abrirAgenda(paquete, alGuardar) {
+  agenda = { paquete, sesion: null, alGuardar };
+  const fecha = document.getElementById("clase-fecha");
+  const manana = sumarDias(getTodayISO(), 1);
+  fecha.min = getTodayISO();
+  fecha.max = paquete.vence;
+  fecha.value = manana <= paquete.vence ? manana : paquete.vence;
+  document.getElementById("clase-info").textContent = `${
+    paquete.nombre ? `${paquete.nombre} · ` : ""
+  }${paqueteLabel(paquete)} · ${formatDuration(paquete.duracion_min)}. Se puede agendar hasta el ${formatDateReadable(
+    paquete.vence
+  )}.`;
+  const guardar = document.getElementById("clase-guardar");
+  guardar.disabled = true;
+  guardar.textContent = "Elige una hora";
+  document.getElementById("clase-horas").innerHTML = `<p class="muted small">Cargando horas…</p>`;
+  selectorAgenda.cargar();
+  openDialog(document.getElementById("clase-dialog"));
+}
+
+const faltanLabel = (p) => {
+  const n = p.clases - p.agendadas;
+  return `${n === 1 ? "Falta" : "Faltan"} ${n} de ${nClases(p.clases)} por agendar`;
+};
+
+// "Mi cuenta": paquetes pagados a los que les faltan fechas.
+async function loadMisPaquetes() {
+  if (!tarifasClases.length || !currentSession) return;
+  const box = document.getElementById("profile-clases");
+  const { data, error } = await supabase
+    .from("paquetes_clases")
+    .select("id, personas, clases, duracion_min, pagado_en, vence, reservas(estado)")
+    .eq("usuario_id", currentSession.user.id)
+    .gte("vence", getTodayISO())
+    .order("vence", { ascending: true });
+  if (error) return;
+  const pendientes = (data || [])
+    .map((p) => ({ ...p, agendadas: (p.reservas || []).filter((x) => x.estado === "confirmado").length }))
+    .filter((p) => p.pagado_en && p.agendadas < p.clases);
+  box.classList.toggle("hidden", !pendientes.length);
+  box.replaceChildren(
+    ...pendientes.map((p) => {
+      const fila = document.createElement("div");
+      fila.className = "mini-booking clases-pendiente";
+      fila.innerHTML = `
+        <div>
+          <strong>${faltanLabel(p)}</strong>
+          <span class="muted small">${paqueteLabel(p)} · Hasta el ${formatDateReadable(p.vence)}</span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm">Agendar clase</button>`;
+      fila.querySelector("button").addEventListener("click", () =>
+        abrirAgenda(p, () => {
+          loadMyBookings();
+          loadPublicAvailability();
+        })
+      );
+      return fila;
+    })
+  );
+}
+
+// Panel: los mismos paquetes, de todos los clientes.
+let paquetesMostrados = null;
+async function loadPaquetesAdmin() {
+  if (!tarifasClases.length) return;
+  const { data, error } = await supabase.rpc("admin_paquetes_clases");
+  if (error || !Array.isArray(data)) return;
+  const firma = JSON.stringify(data);
+  if (firma === paquetesMostrados) return; // no redibujar bajo el dedo del admin
+  paquetesMostrados = firma;
+  document.getElementById("admin-clases").classList.toggle("hidden", !data.length);
+  document.getElementById("admin-clases-list").replaceChildren(
+    ...data.map((p) => {
+      const fila = document.createElement("div");
+      fila.className = "booking-item";
+      fila.innerHTML = `
+        <div class="booking-item-top">
+          <strong>${escapeHtml(p.nombre || p.email || "Sin nombre registrado")}</strong>
+          <span class="booking-tags"><span class="booking-tag saldo">${faltanLabel(p)}</span></span>
+        </div>
+        <div class="booking-meta">
+          ${escapeHtml([p.telefono, p.email].filter(Boolean).join(" · "))}<br />
+          ${paqueteLabel(p)} · Hasta el ${formatDateReadable(p.vence)}
+        </div>
+        <div class="booking-actions">
+          <button type="button" class="btn btn-outline btn-sm">Agendar por el cliente</button>
+        </div>`;
+      fila.querySelector("button").addEventListener("click", () => abrirAgenda(p, loadAdminBookings));
+      return fila;
+    })
+  );
 }
 
 // ======================================================
@@ -1773,16 +2208,17 @@ function saldoDe(r) {
 }
 
 async function loadMyBookings() {
+  loadMisPaquetes();
   const list = document.getElementById("profile-bookings");
   const { data, error } = await supabase
     .from("reservas")
-    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en, pagado_con_pelotas, monto, monto_pagado, saldo_cobrado_en")
+    .select("cancha_id, fecha, hora_inicio, hora_fin, estado, reservado_hasta, pagado_en, pagado_con_pelotas, monto, monto_pagado, saldo_cobrado_en" + columnasClase())
     .eq("usuario_id", currentSession.user.id)
     .gte("fecha", getTodayISO())
     .in("estado", ACTIVE_STATES)
     .order("fecha", { ascending: true })
     .order("hora_inicio", { ascending: true })
-    .limit(10);
+    .limit(20);
 
   if (error) {
     list.innerHTML = `<p class="muted small">No se pudieron cargar tus reservas.</p>`;
@@ -1807,7 +2243,7 @@ async function loadMyBookings() {
                 ? "Juego gratis"
                 : saldoDe(r) > 0
                   ? `Debes ${formatMoney(saldoDe(r))}`
-                  : r.pagado_en
+                  : r.pagado_en || r.paquete_id
                     ? "Pagada"
                     : "Confirmada"
             }</span>`
@@ -1815,7 +2251,7 @@ async function loadMyBookings() {
       return `
         <div class="mini-booking">
           <div>
-            <strong>${escapeHtml(courtLabel(court))}</strong>
+            <strong>${r.es_clase ? "Clase · " : ""}${escapeHtml(courtLabel(court))}</strong>
             <span class="muted small">${formatDateReadable(r.fecha)} · ${normalizeTime(
               r.hora_inicio
             )}–${normalizeTime(r.hora_fin)}</span>
@@ -2365,6 +2801,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
   if (!supabase) return;
   loadPendientes();
   loadCierres();
+  loadPaquetesAdmin();
 
   const filterDate = document.getElementById("admin-filter-date").value || getTodayISO();
   const listEl = document.getElementById("admin-bookings-list");
@@ -2378,7 +2815,8 @@ async function loadAdminBookings({ silencioso = false } = {}) {
   const { data, error } = await supabase
     .from("reservas")
     .select(
-      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en, monto, monto_pagado, saldo_cobrado_en"
+      "id, cancha_id, fecha, hora_inicio, hora_fin, nombre_cliente, telefono_cliente, tipo, estado, reservado_hasta, origen, pagado_en, pagado_con_pelotas, asistencia_en, monto, monto_pagado, saldo_cobrado_en" +
+        columnasClase() + (tarifasClases.length ? ", paquetes_clases(personas, clases)" : "")
     )
     .eq("fecha", filterDate)
     .in("estado", ACTIVE_STATES)
@@ -2426,7 +2864,7 @@ async function loadAdminBookings({ silencioso = false } = {}) {
             ? `<span class="booking-tag confirmado">Pagada${item.saldo_cobrado_en ? "" : " en línea"}</span>`
             : "",
         item.pagado_con_pelotas ? `<span class="booking-tag confirmado">Juego gratis</span>` : "",
-        item.origen === "web" && !item.pagado_en && item.estado === "confirmado"
+        item.origen === "web" && !item.pagado_en && !item.paquete_id && item.estado === "confirmado"
           ? `<span class="booking-tag confirmado">Web</span>`
           : "",
         item.asistencia_en ? `<span class="booking-tag asistio">Asistió</span>` : ""
@@ -2437,12 +2875,16 @@ async function loadAdminBookings({ silencioso = false } = {}) {
           <div class="booking-item-top">
             <strong>${escapeHtml(label)} (${start} - ${end})</strong>
             <span class="booking-tags">
-              <span class="booking-tag ${tipo}">${tipo === "bloqueo" ? "Bloqueo" : "Reserva"}</span>
+              <span class="booking-tag ${tipo}">${
+                tipo === "bloqueo" ? "Bloqueo" : item.es_clase ? "Clase" : "Reserva"
+              }</span>
               ${extraTags}
             </span>
           </div>
           <div class="booking-meta">
-            ${clientInfo}${phoneInfo}
+            ${clientInfo}${phoneInfo}${
+              item.paquetes_clases ? `<br />${paqueteLabel(item.paquetes_clases)}` : ""
+            }
           </div>
           <div class="booking-actions">
             ${
@@ -2501,6 +2943,7 @@ function resetBookingForm() {
   document.getElementById("booking-submit-btn").textContent = "Guardar reserva";
   document.getElementById("booking-cancel-edit").classList.add("hidden");
   document.getElementById("booking-type").value = "reserva";
+  document.getElementById("booking-type").disabled = false;
   document.getElementById("booking-client-name").value = "";
   document.getElementById("booking-client-phone").value = "";
   document.getElementById("booking-date").value =
@@ -2512,7 +2955,8 @@ function startEditBooking(id) {
   if (!item) return;
 
   document.getElementById("booking-id").value = item.id;
-  document.getElementById("booking-type").value = item.tipo;
+  document.getElementById("booking-type").value = item.es_clase ? "clase" : item.tipo;
+  document.getElementById("booking-type").disabled = Boolean(item.paquete_id);
   document.getElementById("booking-court").value = String(item.cancha_id);
   document.getElementById("booking-date").value = item.fecha;
   document.getElementById("booking-start").value = normalizeTime(item.hora_inicio);
@@ -2528,14 +2972,17 @@ function startEditBooking(id) {
 
 async function deleteBooking(id) {
   if (!supabase) return;
+  const dePaquete = currentAdminBookings.find((b) => Number(b.id) === id)?.paquete_id;
   const confirmed = window.confirm(
-    "¿Seguro que deseas eliminar este registro? El horario quedará disponible nuevamente."
+    `¿Seguro que deseas eliminar este registro? El horario quedará disponible nuevamente.${
+      dePaquete ? " El cliente podrá agendar esta clase en otra fecha." : ""
+    }`
   );
   if (!confirmed) return;
 
   const { error } = await supabase.from("reservas").delete().eq("id", id);
   if (error) {
-    toast("No se pudo eliminar el registro: " + error.message, "error");
+    toast(errorMessage(error, "No se pudo eliminar el registro: " + error.message), "error");
     return;
   }
 
@@ -2593,12 +3040,14 @@ function setupAdminPanel() {
     const court = courtsCache.find(
       (c) => c.id === Number(document.getElementById("booking-court").value)
     );
-    const target = Math.min(startMin + durationFor(court?.tipo), weeklyRange().cierre);
+    const esClase = document.getElementById("booking-type").value === "clase";
+    const target = Math.min(startMin + (esClase ? 60 : durationFor(court?.tipo)), weeklyRange().cierre);
     const value = minutesToTime(target);
     if ([...endSelect.options].some((o) => o.value === value)) endSelect.value = value;
   };
   document.getElementById("booking-start").addEventListener("change", suggestEnd);
   document.getElementById("booking-court").addEventListener("change", suggestEnd);
+  document.getElementById("booking-type").addEventListener("change", suggestEnd);
 
   // Login
   const loginForm = document.getElementById("login-form");
@@ -2698,7 +3147,8 @@ function setupAdminPanel() {
       hora_fin,
       nombre_cliente,
       telefono_cliente,
-      tipo
+      tipo: tipo === "clase" ? "reserva" : tipo,
+      ...(tarifasClases.length && { es_clase: tipo === "clase" })
     };
 
     const submit = document.getElementById("booking-submit-btn");
@@ -2711,6 +3161,10 @@ function setupAdminPanel() {
     setBusy(submit, false);
 
     if (error) {
+      if ((error.message || "").includes("sin_traslapes_clases")) {
+        showMessage(feedbackEl, "No se pudo guardar: el entrenador ya tiene otra clase a esa hora.");
+        return;
+      }
       // Código 23P01 = violación de restricción EXCLUDE (sin_traslapes) en PostgreSQL
       if (error.code === "23P01" || (error.message || "").includes("sin_traslapes")) {
         showMessage(
@@ -2912,6 +3366,10 @@ function scanResultMessage(data) {
         : `Asistencia registrada. La pelota de esta reserva ya se había sumado al pagar.`;
     case "asistencia_gratis":
       return `Asistencia registrada. Es un juego gratis: no suma pelota.`;
+    case "asistencia_clase":
+      return "Asistencia a la clase registrada. Las clases no suman pelota.";
+    case "clase_ya_registrada":
+      return `${nombre} ya tiene registrada su clase de hoy.`;
     case "visita":
       return `+1 pelota para ${nombre}.`;
     case "ya_sumada_hoy":
@@ -2932,7 +3390,7 @@ function renderClient(client) {
       (r) => `
       <div class="mini-booking">
         <div>
-          <strong>${escapeHtml(courtLabel({ numero: Number(r.cancha_numero), tipo: r.cancha_tipo }))}</strong>
+          <strong>${r.clase ? "Clase · " : ""}${escapeHtml(courtLabel({ numero: Number(r.cancha_numero), tipo: r.cancha_tipo }))}</strong>
           <span class="muted small">${escapeHtml(r.hora_inicio)}–${escapeHtml(r.hora_fin)}${
         r.gratis
           ? " · Juego gratis"
@@ -3053,11 +3511,11 @@ function setupAnimaciones() {
   );
 
   const grupos =
-    "#public-view .section-header, .info-cards, .location-box, .availability-controls, .gallery-grid, .contact-grid";
+    "#public-view .section-header, .info-cards, .location-box, .availability-controls, .clases-card, .gallery-grid, .contact-grid";
   const raiz = document.documentElement;
   const ocultoDesdeElInicio = raiz.classList.contains("animar"); // ver animar.js
   document.querySelectorAll(grupos).forEach((grupo) => {
-    const suelto = grupo.matches(".location-box, .availability-controls");
+    const suelto = grupo.matches(".location-box, .availability-controls, .clases-card");
     (suelto ? [grupo] : [...grupo.children]).forEach((el, i) => {
       if (!ocultoDesdeElInicio) {
         // Ya se mostró todo: no se oculta lo que el usuario está viendo.
@@ -3131,7 +3589,8 @@ async function init() {
   }
   handleAuthUrlErrors();
 
-  await fetchCourts();
+  await Promise.all([fetchCourts(), fetchTarifas()]);
+  setupClases();
   setupAvailabilitySection();
   setupAdminPanel();
   setupNavigation();

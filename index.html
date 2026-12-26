@@ -100,8 +100,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/img/favicon.png" />
   <link rel="icon" sizes="48x48 32x32 16x16" href="/favicon.ico" />
   <link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png" />
-  <script src="./animar.js?v=20261241a"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261241a" />
+  <script src="./animar.js?v=20270101a"></script>
+  <link rel="stylesheet" href="./styles.css?v=20270101a" />
 </head>
 <body>
   <!-- ENCABEZADO -->
@@ -124,6 +124,7 @@
         <a href="#inicio">Inicio</a>
         <a href="#informacion">El Club</a>
         <a href="#disponibilidad">Disponibilidad</a>
+        <a href="#clases" id="nav-clases" class="hidden">Clases</a>
         <a href="#galeria">Galería</a>
         <a href="#contacto">Contacto</a>
       </nav>
@@ -293,6 +294,50 @@
       </div>
     </section>
 
+    <!-- 3B. CLASES DE PÁDEL (se muestra si existen tarifas en la base de datos) -->
+    <section id="clases" class="section clases hidden">
+      <div class="container">
+        <div class="section-header">
+          <span class="badge">Con entrenador</span>
+          <h2>Clases de pádel para adultos</h2>
+          <p id="clases-horario"></p>
+        </div>
+
+        <div class="clases-card card">
+          <div class="clases-pasos">
+            <fieldset class="clases-paso">
+              <legend>¿Cuántas personas?</legend>
+              <div id="clases-personas" class="clases-opciones"></div>
+            </fieldset>
+
+            <fieldset class="clases-paso">
+              <legend>¿Cuántas clases?</legend>
+              <div id="clases-paquetes" class="clases-opciones"></div>
+            </fieldset>
+
+            <div class="clases-paso">
+              <h3 id="clases-paso-hora"></h3>
+              <p id="clases-ayuda" class="muted small"></p>
+              <div class="field">
+                <label for="clases-fecha">Fecha</label>
+                <input type="date" id="clases-fecha" />
+              </div>
+              <div id="clases-horas" class="clases-horas" role="group" aria-label="Horas de clase"></div>
+            </div>
+          </div>
+
+          <div class="clases-resumen">
+            <h3>Tu reserva</h3>
+            <p id="clases-detalle"></p>
+            <ul id="clases-elegidas" class="clases-elegidas" aria-live="polite"></ul>
+            <div class="clases-total"><span>Total</span><strong id="clases-total"></strong></div>
+            <button type="button" id="clases-reservar" class="btn btn-primary" disabled>Reservar y pagar</button>
+            <p class="muted small">Apartamos tus horas por 5 minutos mientras pagas en línea, completo o la mitad.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 4. GALERÍA -->
     <section id="galeria" class="section">
       <div class="container">
@@ -457,6 +502,17 @@
           <div id="scan-result" class="scan-result" aria-live="polite"></div>
         </div>
 
+        <!-- Paquetes de clases con clases por agendar -->
+        <div id="admin-clases" class="card scanner-card hidden">
+          <div class="admin-list-header">
+            <div>
+              <h3>Clases por agendar</h3>
+              <p class="muted">Clientes que ya pagaron un paquete y todavía no eligen todas sus fechas.</p>
+            </div>
+          </div>
+          <div id="admin-clases-list" class="bookings-list pending-list"></div>
+        </div>
+
         <!-- Cerrar el club por días u horas -->
         <div id="admin-closures" class="card scanner-card hidden">
           <div class="admin-list-header">
@@ -534,6 +590,7 @@
                 <label for="booking-type">Tipo de registro</label>
                 <select id="booking-type" required>
                   <option value="reserva">Reserva de cliente</option>
+                  <option value="clase" id="booking-type-clase" hidden disabled>Clase de pádel (aparta al entrenador)</option>
                   <option value="bloqueo">Bloqueo (mantenimiento / torneo)</option>
                 </select>
               </div>
@@ -652,7 +709,7 @@
         <h2 id="hold-half-title" tabindex="-1">Vas a pagar la mitad</h2>
         <p class="half-warning">
           Al pagar la mitad ahora, deberás pagar la otra mitad en el local.
-          Tu pelota se suma en el club, cuando escaneen tu QR.
+          <span id="half-pelota">Tu pelota se suma en el club, cuando escaneen tu QR.</span>
         </p>
         <dl class="half-split">
           <div><dt>Pagas ahora</dt><dd id="half-now"></dd></div>
@@ -670,6 +727,25 @@
         <p id="hold-done-text" class="muted"></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" data-close>Entendido</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: AGENDAR UNA CLASE DE UN PAQUETE PAGADO (cliente o administrador) -->
+  <dialog id="clase-dialog" class="modal" aria-labelledby="clase-title">
+    <div class="modal-body">
+      <button type="button" class="modal-close" data-close aria-label="Cerrar">&times;</button>
+      <div class="modal-panel">
+        <h2 id="clase-title">Agendar clase</h2>
+        <p id="clase-info" class="muted"></p>
+        <div class="field">
+          <label for="clase-fecha">Fecha</label>
+          <input type="date" id="clase-fecha" />
+        </div>
+        <div id="clase-horas" class="clases-horas" role="group" aria-label="Horas de clase"></div>
+        <div class="modal-actions">
+          <button type="button" id="clase-guardar" class="btn btn-primary" disabled>Elige una hora</button>
         </div>
       </div>
     </div>
@@ -848,6 +924,7 @@
 
         <div class="card-soft">
           <strong>Mis próximas reservas</strong>
+          <div id="profile-clases" class="profile-bookings hidden"></div>
           <div id="profile-bookings" class="profile-bookings"></div>
         </div>
 
@@ -947,6 +1024,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20261241a"></script>
+  <script type="module" src="./app.js?v=20270101a"></script>
 </body>
 </html>

@@ -54,6 +54,13 @@ export const BUSINESS_CONFIG = {
   },
 
   // Canchas con nombre propio o alguna característica: "deporte-número".
+  // Clases de pádel. Los precios y la duración salen de la tabla `tarifas_clases`.
+  // `vigenciaDias` debe coincidir con `ajustes.dias_vigencia_clases`.
+  clases: {
+    canchas: "Canchas 3 y 4",
+    horario: "Lunes a sábado de 6:00 a. m. a 10:00 p. m. Domingo de 10:00 a. m. a 9:30 p. m.",
+    vigenciaDias: 30
+  },
   detallesCanchas: {
     "padel-4": { nombre: "Estadio", caracteristica: "Sin techo" }
   },
