@@ -82,9 +82,9 @@ Sin ese acceso no se puede hacer ninguno de los pasos siguientes.
       un remitente como `reservas@dinksclubhouse.com`.
 - [ ] **Plantillas de correo** (Authentication → Emails → Templates), en español:
   - *Confirm signup* — asunto: `Confirma tu cuenta en Dinks Club House`.
-    Cuerpo: `Hola, confirma tu correo para empezar a reservar: <a href="{{ .ConfirmationURL }}">Confirmar mi cuenta</a>`
+    Cuerpo: el contenido de `supabase/plantillas/confirmar-cuenta.html`
   - *Reset password* — asunto: `Restablece tu contraseña`.
-    Cuerpo: `Para crear una contraseña nueva, abre este enlace: <a href="{{ .ConfirmationURL }}">Restablecer contraseña</a>. Si no lo pediste, ignora este correo.`
+    Cuerpo: el contenido de `supabase/plantillas/restablecer-contrasena.html`
 - [ ] **Rate limits** (Authentication → Rate Limits): revisa los límites de correos y
       de inicios de sesión.
 
