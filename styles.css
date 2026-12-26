@@ -962,6 +962,31 @@ select:focus {
   min-width: 0;
 }
 
+.control-group {
+  min-width: 0;
+}
+
+.control-group input[type="date"] {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Safari de iPhone da a las fechas un ancho propio que ignora `width` y las
+   saca de su tarjeta. Sin su aspecto nativo respetan el ancho. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    max-width: 100%;
+    min-height: 50px;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
+}
+
 .field label {
   font-size: 0.86rem;
   font-weight: 700;
