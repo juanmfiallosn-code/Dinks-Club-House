@@ -430,6 +430,7 @@ declare
   v_agendadas integer;
   v_pago jsonb;
   v_cliente jsonb;
+  v_fila_correo text;
 begin
   -- Todo va protegido: un problema con el correo no puede deshacer un pago.
   begin
@@ -438,8 +439,10 @@ begin
      where u.id = new.usuario_id;
     v_cliente := jsonb_build_array(
       jsonb_build_array('persona', 'Cliente', coalesce(nullif(btrim(new.nombre_cliente), ''), v_nombre, 'Sin nombre')),
-      jsonb_build_array('telefono', 'Teléfono', coalesce(nullif(btrim(new.telefono_cliente), ''), v_telefono, 'Sin teléfono')),
-      jsonb_build_array('correo', 'Correo', coalesce(v_correo, 'Sin correo')));
+      jsonb_build_array('telefono', 'Teléfono', coalesce(nullif(btrim(new.telefono_cliente), ''), v_telefono, 'Sin teléfono')));
+    -- Aparte, para que ocupe todo el ancho: los correos largos se partían.
+    v_fila_correo := public._correo_datos(jsonb_build_array(
+      jsonb_build_array('correo', 'Correo', coalesce(v_correo, 'Sin correo'))));
 
     select 'Cancha ' || c.numero || ' · '
            || case when c.tipo = 'pickleball' then 'Pickleball' else 'Pádel' end
@@ -479,6 +482,7 @@ begin
                 || case when v_paquete.clases = 1 then ' clase' else ' clases' end || ' para ' || v_paquete.personas
                 || case when v_paquete.personas = 1 then ' persona' else ' personas' end))
             || v_cliente)
+          || v_fila_correo
           || '<p style="margin:0 0 16px"><strong>Clases agendadas: ' || v_agendadas || ' de ' || v_paquete.clases || '</strong></p>'
           || v_fechas
           || case when v_agendadas < v_paquete.clases then
@@ -493,7 +497,8 @@ begin
         public._correo_datos(jsonb_build_array(
           jsonb_build_array('fecha', 'Fecha', split_part(v_cuando, ', ', 1)),
           jsonb_build_array('hora', 'Horario', split_part(v_cuando, ', ', 2)),
-          jsonb_build_array('cancha', 'Cancha', v_cancha)) || v_pago || v_cliente)));
+          jsonb_build_array('cancha', 'Cancha', v_cancha)) || v_pago || v_cliente)
+        || v_fila_correo));
   exception
     when others then
       raise warning 'No se pudo enviar el aviso de la reserva %: %', new.id, sqlerrm;
@@ -520,7 +525,8 @@ begin
         jsonb_build_array('pago', 'Pagó la mitad', 'L 550.00'),
         jsonb_build_array('saldo', 'Cobrar en el club', 'L 550.00'),
         jsonb_build_array('persona', 'Cliente', 'Cliente de prueba'),
-        jsonb_build_array('telefono', 'Teléfono', '0000-0000'),
+        jsonb_build_array('telefono', 'Teléfono', '0000-0000')))
+      || public._correo_datos(jsonb_build_array(
         jsonb_build_array('correo', 'Correo', 'cliente@example.com')))));
   return 'Correo de prueba enviado al correo del club. Revisa también el spam.';
 end;
