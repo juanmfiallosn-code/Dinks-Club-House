@@ -6,7 +6,7 @@ import {
   PAGO_CONFIG,
   AUTH_CONFIG,
   ADMIN_CONFIG
-} from "./config.js?v=20270104c";
+} from "./config.js?v=20270106a";
 
 // Si otra página muestra este sitio dentro de un marco, podría engañar al usuario
 // para que toque botones sin saberlo. GitHub Pages no permite enviar el
@@ -3569,17 +3569,6 @@ function setupAnimaciones() {
     foto.addEventListener("load", mostrarFoto, { once: true });
     foto.addEventListener("error", mostrarFoto, { once: true });
   }
-
-  // Botones con texto que rueda al pasar el cursor (solo los de texto fijo).
-  document
-    .querySelectorAll(".hero-actions .btn, #map-link, .contact-card .btn")
-    .forEach((btn) => {
-      const texto = document.createElement("span");
-      texto.className = "texto-rueda";
-      texto.textContent = btn.textContent.trim();
-      texto.dataset.texto = texto.textContent;
-      btn.replaceChildren(texto);
-    });
 
   if (REDUCED_MOTION.matches || !("IntersectionObserver" in window)) return;
 

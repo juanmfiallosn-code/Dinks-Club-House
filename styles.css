@@ -2281,29 +2281,23 @@ html:has(#hold-dialog[open]) .hold-chip {
   from { transform: translateY(-90%); }
 }
 
-/* Texto de los botones: rueda al pasar el cursor */
-.btn:has(> .texto-rueda) {
-  overflow: hidden;
+/* Flecha de los botones: apunta a donde lleva (abajo en la página, afuera en otra
+   pestaña) y al pasar el cursor avanza en esa dirección. */
+.flecha {
+  transition: transform 0.2s var(--ease-out);
 }
 
-.texto-rueda {
-  position: relative;
-  display: inline-block;
-  transition: transform 0.35s var(--ease-entrada);
-}
-
-.texto-rueda::after {
-  content: attr(data-texto); /* Safari y Firefox viejos no entienden la línea siguiente */
-  content: attr(data-texto) / "";
-  position: absolute;
-  left: 0;
-  top: 160%; /* sale uno y entra el otro: el botón nunca queda vacío */
-  width: 100%;
+.flecha-fuera {
+  transform: rotate(-135deg);
 }
 
 @media (hover: hover) {
-  .btn:hover > .texto-rueda {
-    transform: translateY(-160%);
+  .btn:hover > .flecha {
+    transform: translateY(3px);
+  }
+
+  .btn:hover > .flecha-fuera {
+    transform: rotate(-135deg) translateY(3px);
   }
 }
 
