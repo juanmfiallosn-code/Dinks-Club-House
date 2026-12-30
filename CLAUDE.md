@@ -121,6 +121,7 @@ Dinks-Club-House/
 │   ├── migrations/20270102000000_eliminar_paquete.sql  # Eliminar clases pendientes desde el panel
 │   ├── migrations/20270103000000_correos_clientes.sql  # Confirmación y recordatorios por correo al cliente
 │   ├── migrations/20270105000000_diseno_correos.sql  # Diseño de los correos al cliente y al club (incluye 20270103)
+│   ├── migrations/20270107000000_saldo_aviso_clase.sql  # Saldo pendiente en el aviso "Clase agendada" del club
 │   ├── plantillas/  # HTML de los correos de Supabase Auth
 │   └── functions/
 │       ├── pixelpay-crear-pago/index.ts # Crea el cobro y devuelve el link
